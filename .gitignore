@@ -23,3 +23,6 @@ Thumbs.db
 
 # Fichiers temporaires de Word
 ~$*
+
+# Client Prisma généré (recréé par "pnpm db:generate")
+apps/api/src/generated/

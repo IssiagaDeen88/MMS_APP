@@ -1,0 +1,1170 @@
+// =============================================================================
+//  Micka Multiservice – Schéma de la base de données (PostgreSQL)
+//  Référence : cahier des charges V1.3, sections 4, 5 et 9.
+//
+//  Conventions :
+//  - Montants en GNF : BigInt (entiers, jamais de décimales).
+//  - Quantités : Decimal(14,3) (pièces, kg, litres…).
+//  - Identifiants : UUID v7 (triables par date de création).
+//  - Les opérations validées ne sont jamais supprimées : elles sont annulées
+//    (statut + motif + auteur) ou corrigées par une nouvelle opération.
+//  - companyId / branchId : préparent la future gestion multi-agences.
+// =============================================================================
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// =============================================================================
+//  ENTREPRISE ET PARAMÈTRES
+// =============================================================================
+
+model Company {
+  id                       String   @id @default(uuid(7)) @db.Uuid
+  name                     String
+  legalName                String?
+  nif                      String?
+  rccm                     String?
+  address                  String?
+  phone                    String?
+  email                    String?
+  logoUrl                  String?
+  currency                 String   @default("GNF")
+  timezone                 String   @default("Africa/Conakry")
+  vatEnabled               Boolean  @default(false)
+  vatRate                  Decimal  @default(18) @db.Decimal(5, 2)
+  invoiceFooter            String?
+  allowNegativeStock       Boolean  @default(false)
+  defaultMaxDiscountPct    Decimal  @default(0) @db.Decimal(5, 2)
+  expenseApprovalThreshold BigInt   @default(0)
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+
+  branches       Branch[]
+  users          User[]
+  roles          Role[]
+  paymentMethods PaymentMethod[]
+
+  @@map("companies")
+}
+
+model Branch {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  companyId String   @db.Uuid
+  name      String
+  address   String?
+  phone     String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company       Company        @relation(fields: [companyId], references: [id])
+  users         User[]
+  cashRegisters CashRegister[]
+  productStocks ProductStock[]
+
+  @@unique([companyId, name])
+  @@map("branches")
+}
+
+enum PaymentMethodKind {
+  CASH
+  MOBILE_MONEY
+  BANK_TRANSFER
+  CHEQUE
+  OTHER
+}
+
+/// Modes de paiement (Espèces, Orange Money…) : simples libellés, aucune API d'opérateur.
+model PaymentMethod {
+  id                String            @id @default(uuid(7)) @db.Uuid
+  companyId         String            @db.Uuid
+  name              String
+  kind              PaymentMethodKind
+  requiresReference Boolean           @default(false)
+  isActive          Boolean           @default(true)
+  sortOrder         Int               @default(0)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id])
+
+  @@unique([companyId, name])
+  @@map("payment_methods")
+}
+
+enum DocumentType {
+  INVOICE
+  QUOTE
+  SALE_RETURN
+  PURCHASE_ORDER
+  GOODS_RECEIPT
+  SERVICE_ORDER
+  EXPENSE
+}
+
+/// Compteurs de numérotation : séquentiels, sans trou ni doublon (ex. FAC-2026-000125).
+model DocumentSequence {
+  companyId  String       @db.Uuid
+  type       DocumentType
+  year       Int
+  prefix     String
+  nextNumber Int          @default(1)
+
+  @@id([companyId, type, year])
+  @@map("document_sequences")
+}
+
+// =============================================================================
+//  UTILISATEURS, RÔLES ET PERMISSIONS
+//  La liste des permissions est dans le code (packages/shared) ;
+//  la base stocke uniquement leurs attributions.
+// =============================================================================
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+  ARCHIVED
+}
+
+enum DataScope {
+  OWN
+  BRANCH
+  ALL
+}
+
+model User {
+  id                 String     @id @default(uuid(7)) @db.Uuid
+  companyId          String     @db.Uuid
+  branchId           String?    @db.Uuid
+  fullName           String
+  username           String     @unique
+  email              String?    @unique
+  phone              String?    @unique
+  passwordHash       String
+  status             UserStatus @default(ACTIVE)
+  mustChangePassword Boolean    @default(true)
+  /// Incrémenté à chaque changement de rôles / permissions : invalide le cache des droits.
+  permissionsVersion Int        @default(1)
+  failedLoginCount   Int        @default(0)
+  lockedUntil        DateTime?
+  lastLoginAt        DateTime?
+  createdById        String?    @db.Uuid
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  company             Company                  @relation(fields: [companyId], references: [id])
+  branch              Branch?                  @relation(fields: [branchId], references: [id])
+  roles               UserRole[]
+  permissionOverrides UserPermissionOverride[]
+  sessions            Session[]
+  notifications       Notification[]
+  auditLogs           AuditLog[]
+  sales               Sale[]                   @relation("SaleSeller")
+  assignedServices    ServiceOrder[]           @relation("ServiceAssignee")
+  openedCashSessions  CashSession[]            @relation("CashSessionOpenedBy")
+  closedCashSessions  CashSession[]            @relation("CashSessionClosedBy")
+  carts               Cart[]
+
+  @@map("users")
+}
+
+model Role {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  companyId   String   @db.Uuid
+  name        String
+  description String?
+  /// Rôle système (Administrateur général) : ne peut être ni supprimé ni vidé.
+  isSystem    Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company     Company          @relation(fields: [companyId], references: [id])
+  permissions RolePermission[]
+  users       UserRole[]
+
+  @@unique([companyId, name])
+  @@map("roles")
+}
+
+model RolePermission {
+  roleId     String    @db.Uuid
+  /// Code de permission défini dans packages/shared (ex. "sales.create").
+  permission String
+  scope      DataScope @default(ALL)
+
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permission])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  userId       String   @db.Uuid
+  roleId       String   @db.Uuid
+  assignedById String?  @db.Uuid
+  assignedAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+/// Autorisation accordée (granted = true) ou retirée (false) à un utilisateur précis.
+model UserPermissionOverride {
+  userId      String     @db.Uuid
+  permission  String
+  granted     Boolean
+  scope       DataScope?
+  createdById String?    @db.Uuid
+  createdAt   DateTime   @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, permission])
+  @@map("user_permission_overrides")
+}
+
+/// Sessions de connexion (jetons de renouvellement), révocables à tout moment.
+model Session {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  userId       String    @db.Uuid
+  tokenHash    String    @unique
+  userAgent    String?
+  ipAddress    String?
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?   @db.Uuid
+  createdAt    DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+// =============================================================================
+//  CATALOGUE ET STOCK
+// =============================================================================
+
+model Category {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  companyId String   @db.Uuid
+  parentId  String?  @db.Uuid
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children Category[] @relation("CategoryTree")
+  products Product[]
+
+  @@unique([companyId, name])
+  @@map("categories")
+}
+
+/// Unités de mesure : pièce, carton, kg, litre…
+model Unit {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  companyId     String   @db.Uuid
+  name          String
+  symbol        String
+  allowsDecimal Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  products Product[]
+
+  @@unique([companyId, name])
+  @@map("units")
+}
+
+model Product {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  companyId      String    @db.Uuid
+  categoryId     String?   @db.Uuid
+  unitId         String?   @db.Uuid
+  reference      String
+  barcode        String?
+  name           String
+  description    String?
+  imageUrl       String?
+  purchasePrice  BigInt    @default(0)
+  salePrice      BigInt
+  alertThreshold Decimal   @default(0) @db.Decimal(14, 3)
+  trackStock     Boolean   @default(true)
+  isActive       Boolean   @default(true)
+  archivedAt     DateTime?
+  createdById    String?   @db.Uuid
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  category       Category?           @relation(fields: [categoryId], references: [id])
+  unit           Unit?               @relation(fields: [unitId], references: [id])
+  stocks         ProductStock[]
+  movements      StockMovement[]
+  saleItems      SaleItem[]
+  cartItems      CartItem[]
+  quoteItems     QuoteItem[]
+  inventoryLines InventoryLine[]
+  purchaseItems  PurchaseOrderItem[]
+  receiptItems   GoodsReceiptItem[]
+
+  @@unique([companyId, reference])
+  @@unique([companyId, barcode])
+  @@index([companyId, name])
+  @@map("products")
+}
+
+/// Stock courant par produit et par agence (cache recalculable depuis stock_movements).
+model ProductStock {
+  productId   String   @db.Uuid
+  branchId    String   @db.Uuid
+  quantity    Decimal  @default(0) @db.Decimal(14, 3)
+  /// Coût unitaire moyen pondéré (CUMP) en GNF.
+  averageCost BigInt   @default(0)
+  updatedAt   DateTime @updatedAt
+
+  product Product @relation(fields: [productId], references: [id])
+  branch  Branch  @relation(fields: [branchId], references: [id])
+
+  @@id([productId, branchId])
+  @@map("product_stocks")
+}
+
+enum StockMovementType {
+  PURCHASE_RECEIPT
+  PURCHASE_RETURN
+  SALE
+  SALE_RETURN
+  SALE_CANCELLATION
+  INVENTORY_ADJUSTMENT
+  MANUAL_IN
+  MANUAL_OUT
+}
+
+/// Registre des mouvements de stock : jamais modifié ni supprimé.
+model StockMovement {
+  id           String            @id @default(uuid(7)) @db.Uuid
+  companyId    String            @db.Uuid
+  branchId     String            @db.Uuid
+  productId    String            @db.Uuid
+  type         StockMovementType
+  /// Positif = entrée, négatif = sortie.
+  quantity     Decimal           @db.Decimal(14, 3)
+  unitCost     BigInt
+  balanceAfter Decimal           @db.Decimal(14, 3)
+  reason       String?
+  /// Document à l'origine du mouvement (vente, réception, inventaire…).
+  sourceType   String?
+  sourceId     String?           @db.Uuid
+  createdById  String            @db.Uuid
+  createdAt    DateTime          @default(now())
+
+  product Product @relation(fields: [productId], references: [id])
+
+  @@index([productId, branchId, createdAt])
+  @@index([sourceType, sourceId])
+  @@map("stock_movements")
+}
+
+enum InventoryStatus {
+  DRAFT
+  VALIDATED
+  CANCELLED
+}
+
+model Inventory {
+  id            String          @id @default(uuid(7)) @db.Uuid
+  companyId     String          @db.Uuid
+  branchId      String          @db.Uuid
+  status        InventoryStatus @default(DRAFT)
+  note          String?
+  createdById   String          @db.Uuid
+  validatedById String?         @db.Uuid
+  createdAt     DateTime        @default(now())
+  validatedAt   DateTime?
+
+  lines InventoryLine[]
+
+  @@map("inventories")
+}
+
+model InventoryLine {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  inventoryId String   @db.Uuid
+  productId   String   @db.Uuid
+  expectedQty Decimal  @db.Decimal(14, 3)
+  countedQty  Decimal? @db.Decimal(14, 3)
+
+  inventory Inventory @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
+  product   Product   @relation(fields: [productId], references: [id])
+
+  @@unique([inventoryId, productId])
+  @@map("inventory_lines")
+}
+
+// =============================================================================
+//  CLIENTS
+// =============================================================================
+
+model Customer {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  companyId   String    @db.Uuid
+  name        String
+  phone       String?
+  email       String?
+  address     String?
+  notes       String?
+  /// Plafond de crédit autorisé (0 = pas de vente à crédit).
+  creditLimit BigInt    @default(0)
+  /// Créance actuelle du client (montant qu'il doit).
+  balance     BigInt    @default(0)
+  isActive    Boolean   @default(true)
+  archivedAt  DateTime?
+  createdById String?   @db.Uuid
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  sales         Sale[]
+  quotes        Quote[]
+  carts         Cart[]
+  serviceOrders ServiceOrder[]
+  payments      Payment[]
+
+  @@index([companyId, name])
+  @@index([companyId, phone])
+  @@map("customers")
+}
+
+// =============================================================================
+//  PANIER, DEVIS ET VENTES
+// =============================================================================
+
+enum CartStatus {
+  OPEN
+  ON_HOLD
+  CONVERTED
+  ABANDONED
+}
+
+/// Panier : aucun effet sur le stock ni sur la caisse tant qu'il n'est pas validé.
+model Cart {
+  id             String     @id @default(uuid(7)) @db.Uuid
+  companyId      String     @db.Uuid
+  branchId       String     @db.Uuid
+  userId         String     @db.Uuid
+  customerId     String?    @db.Uuid
+  status         CartStatus @default(OPEN)
+  label          String?
+  globalDiscount BigInt     @default(0)
+  saleId         String?    @unique @db.Uuid
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  user     User       @relation(fields: [userId], references: [id])
+  customer Customer?  @relation(fields: [customerId], references: [id])
+  items    CartItem[]
+
+  @@index([userId, status])
+  @@map("carts")
+}
+
+/// Ligne de panier : un produit OU une prestation de service.
+model CartItem {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  cartId         String  @db.Uuid
+  productId      String? @db.Uuid
+  serviceId      String? @db.Uuid
+  quantity       Decimal @db.Decimal(14, 3)
+  unitPrice      BigInt
+  discountAmount BigInt  @default(0)
+  sortOrder      Int     @default(0)
+
+  cart    Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id])
+  service Service? @relation(fields: [serviceId], references: [id])
+
+  @@map("cart_items")
+}
+
+enum QuoteStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REFUSED
+  EXPIRED
+  CONVERTED
+}
+
+model Quote {
+  id            String      @id @default(uuid(7)) @db.Uuid
+  companyId     String      @db.Uuid
+  branchId      String      @db.Uuid
+  number        String
+  customerId    String?     @db.Uuid
+  status        QuoteStatus @default(DRAFT)
+  validUntil    DateTime?
+  subtotal      BigInt
+  discountTotal BigInt      @default(0)
+  vatTotal      BigInt      @default(0)
+  total         BigInt
+  note          String?
+  saleId        String?     @unique @db.Uuid
+  createdById   String      @db.Uuid
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  customer Customer?   @relation(fields: [customerId], references: [id])
+  items    QuoteItem[]
+
+  @@unique([companyId, number])
+  @@map("quotes")
+}
+
+model QuoteItem {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  quoteId        String  @db.Uuid
+  productId      String? @db.Uuid
+  serviceId      String? @db.Uuid
+  description    String
+  quantity       Decimal @db.Decimal(14, 3)
+  unitPrice      BigInt
+  discountAmount BigInt  @default(0)
+  lineTotal      BigInt
+
+  quote   Quote    @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id])
+  service Service? @relation(fields: [serviceId], references: [id])
+
+  @@map("quote_items")
+}
+
+enum SaleStatus {
+  COMPLETED
+  PARTIALLY_RETURNED
+  RETURNED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PARTIAL
+  PAID
+}
+
+model Sale {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  companyId      String        @db.Uuid
+  branchId       String        @db.Uuid
+  /// Numéro de facture séquentiel (ex. FAC-2026-000125).
+  number         String
+  customerId     String?       @db.Uuid
+  sellerId       String        @db.Uuid
+  cashSessionId  String?       @db.Uuid
+  status         SaleStatus    @default(COMPLETED)
+  paymentStatus  PaymentStatus @default(UNPAID)
+  subtotal       BigInt
+  discountTotal  BigInt        @default(0)
+  vatTotal       BigInt        @default(0)
+  total          BigInt
+  paidAmount     BigInt        @default(0)
+  /// Coût d'achat total figé au moment de la vente (calcul des marges).
+  costTotal      BigInt        @default(0)
+  note           String?
+  /// Identifiant unique envoyé par le client (évite les doublons, mode hors ligne).
+  idempotencyKey String?       @unique
+  cancelledAt    DateTime?
+  cancelledById  String?       @db.Uuid
+  cancelReason   String?
+  createdAt      DateTime      @default(now())
+
+  customer    Customer?    @relation(fields: [customerId], references: [id])
+  seller      User         @relation("SaleSeller", fields: [sellerId], references: [id])
+  cashSession CashSession? @relation(fields: [cashSessionId], references: [id])
+  items       SaleItem[]
+  payments    Payment[]
+  returns     SaleReturn[]
+
+  @@unique([companyId, number])
+  @@index([companyId, branchId, createdAt])
+  @@index([customerId])
+  @@map("sales")
+}
+
+model SaleItem {
+  id               String  @id @default(uuid(7)) @db.Uuid
+  saleId           String  @db.Uuid
+  productId        String? @db.Uuid
+  serviceId        String? @db.Uuid
+  /// Désignation figée au moment de la vente.
+  description      String
+  quantity         Decimal @db.Decimal(14, 3)
+  unitPrice        BigInt
+  discountAmount   BigInt  @default(0)
+  vatRate          Decimal @default(0) @db.Decimal(5, 2)
+  lineTotal        BigInt
+  /// Coût unitaire (CUMP) figé au moment de la vente.
+  unitCost         BigInt  @default(0)
+  returnedQuantity Decimal @default(0) @db.Decimal(14, 3)
+
+  sale         Sale             @relation(fields: [saleId], references: [id])
+  product      Product?         @relation(fields: [productId], references: [id])
+  service      Service?         @relation(fields: [serviceId], references: [id])
+  returnItems  SaleReturnItem[]
+  serviceOrder ServiceOrder?
+
+  @@index([saleId])
+  @@map("sale_items")
+}
+
+model SaleReturn {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  companyId    String   @db.Uuid
+  saleId       String   @db.Uuid
+  number       String
+  reason       String
+  refundAmount BigInt   @default(0)
+  createdById  String   @db.Uuid
+  createdAt    DateTime @default(now())
+
+  sale  Sale             @relation(fields: [saleId], references: [id])
+  items SaleReturnItem[]
+
+  @@unique([companyId, number])
+  @@map("sale_returns")
+}
+
+model SaleReturnItem {
+  id           String  @id @default(uuid(7)) @db.Uuid
+  saleReturnId String  @db.Uuid
+  saleItemId   String  @db.Uuid
+  quantity     Decimal @db.Decimal(14, 3)
+  amount       BigInt
+  restock      Boolean @default(true)
+
+  saleReturn SaleReturn @relation(fields: [saleReturnId], references: [id], onDelete: Cascade)
+  saleItem   SaleItem   @relation(fields: [saleItemId], references: [id])
+
+  @@map("sale_return_items")
+}
+
+// =============================================================================
+//  ENCAISSEMENTS (saisie manuelle, un mode de paiement + un montant par ligne)
+// =============================================================================
+
+/// Paiement reçu d'un client : pour une vente, une prestation ou le règlement d'une créance.
+model Payment {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  companyId       String    @db.Uuid
+  branchId        String    @db.Uuid
+  paymentMethodId String    @db.Uuid
+  amount          BigInt
+  /// Référence de transaction notée pour contrôle (ex. numéro Orange Money).
+  reference       String?
+  saleId          String?   @db.Uuid
+  serviceOrderId  String?   @db.Uuid
+  customerId      String?   @db.Uuid
+  cashSessionId   String?   @db.Uuid
+  receivedById    String    @db.Uuid
+  cancelledAt     DateTime?
+  cancelledById   String?   @db.Uuid
+  cancelReason    String?
+  createdAt       DateTime  @default(now())
+
+  sale         Sale?         @relation(fields: [saleId], references: [id])
+  serviceOrder ServiceOrder? @relation(fields: [serviceOrderId], references: [id])
+  customer     Customer?     @relation(fields: [customerId], references: [id])
+  cashSession  CashSession?  @relation(fields: [cashSessionId], references: [id])
+
+  @@index([companyId, paymentMethodId, createdAt])
+  @@map("payments")
+}
+
+// =============================================================================
+//  FOURNISSEURS ET ACHATS
+// =============================================================================
+
+model Supplier {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  companyId   String    @db.Uuid
+  name        String
+  contactName String?
+  phone       String?
+  email       String?
+  address     String?
+  notes       String?
+  /// Dette actuelle envers le fournisseur.
+  balance     BigInt    @default(0)
+  isActive    Boolean   @default(true)
+  archivedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  purchaseOrders PurchaseOrder[]
+  receipts       GoodsReceipt[]
+  invoices       SupplierInvoice[]
+  payments       SupplierPayment[]
+
+  @@index([companyId, name])
+  @@map("suppliers")
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  ORDERED
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+
+model PurchaseOrder {
+  id          String              @id @default(uuid(7)) @db.Uuid
+  companyId   String              @db.Uuid
+  branchId    String              @db.Uuid
+  number      String
+  supplierId  String              @db.Uuid
+  status      PurchaseOrderStatus @default(DRAFT)
+  orderedAt   DateTime?
+  expectedAt  DateTime?
+  total       BigInt              @default(0)
+  note        String?
+  createdById String              @db.Uuid
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  supplier Supplier            @relation(fields: [supplierId], references: [id])
+  items    PurchaseOrderItem[]
+  receipts GoodsReceipt[]
+
+  @@unique([companyId, number])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderItem {
+  id               String  @id @default(uuid(7)) @db.Uuid
+  purchaseOrderId  String  @db.Uuid
+  productId        String  @db.Uuid
+  quantity         Decimal @db.Decimal(14, 3)
+  unitCost         BigInt
+  receivedQuantity Decimal @default(0) @db.Decimal(14, 3)
+
+  purchaseOrder PurchaseOrder      @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  product       Product            @relation(fields: [productId], references: [id])
+  receiptItems  GoodsReceiptItem[]
+
+  @@map("purchase_order_items")
+}
+
+/// Réception de marchandises : crée les entrées de stock et met à jour le CUMP.
+model GoodsReceipt {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  companyId       String   @db.Uuid
+  branchId        String   @db.Uuid
+  number          String
+  supplierId      String   @db.Uuid
+  purchaseOrderId String?  @db.Uuid
+  receivedAt      DateTime @default(now())
+  note            String?
+  createdById     String   @db.Uuid
+
+  supplier      Supplier           @relation(fields: [supplierId], references: [id])
+  purchaseOrder PurchaseOrder?     @relation(fields: [purchaseOrderId], references: [id])
+  items         GoodsReceiptItem[]
+  invoices      SupplierInvoice[]
+
+  @@unique([companyId, number])
+  @@map("goods_receipts")
+}
+
+model GoodsReceiptItem {
+  id                  String  @id @default(uuid(7)) @db.Uuid
+  goodsReceiptId      String  @db.Uuid
+  productId           String  @db.Uuid
+  purchaseOrderItemId String? @db.Uuid
+  quantity            Decimal @db.Decimal(14, 3)
+  unitCost            BigInt
+
+  goodsReceipt      GoodsReceipt       @relation(fields: [goodsReceiptId], references: [id], onDelete: Cascade)
+  product           Product            @relation(fields: [productId], references: [id])
+  purchaseOrderItem PurchaseOrderItem? @relation(fields: [purchaseOrderItemId], references: [id])
+
+  @@map("goods_receipt_items")
+}
+
+enum SupplierInvoiceStatus {
+  UNPAID
+  PARTIAL
+  PAID
+  CANCELLED
+}
+
+model SupplierInvoice {
+  id             String                @id @default(uuid(7)) @db.Uuid
+  companyId      String                @db.Uuid
+  supplierId     String                @db.Uuid
+  goodsReceiptId String?               @db.Uuid
+  /// Numéro de la facture du fournisseur.
+  reference      String
+  invoiceDate    DateTime
+  dueDate        DateTime?
+  amount         BigInt
+  paidAmount     BigInt                @default(0)
+  status         SupplierInvoiceStatus @default(UNPAID)
+  createdById    String                @db.Uuid
+  createdAt      DateTime              @default(now())
+
+  supplier     Supplier          @relation(fields: [supplierId], references: [id])
+  goodsReceipt GoodsReceipt?     @relation(fields: [goodsReceiptId], references: [id])
+  payments     SupplierPayment[]
+
+  @@map("supplier_invoices")
+}
+
+model SupplierPayment {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  companyId         String    @db.Uuid
+  branchId          String    @db.Uuid
+  supplierId        String    @db.Uuid
+  supplierInvoiceId String?   @db.Uuid
+  paymentMethodId   String    @db.Uuid
+  cashSessionId     String?   @db.Uuid
+  amount            BigInt
+  reference         String?
+  paidAt            DateTime  @default(now())
+  createdById       String    @db.Uuid
+  cancelledAt       DateTime?
+  cancelReason      String?
+
+  supplier        Supplier         @relation(fields: [supplierId], references: [id])
+  supplierInvoice SupplierInvoice? @relation(fields: [supplierInvoiceId], references: [id])
+
+  @@map("supplier_payments")
+}
+
+// =============================================================================
+//  SERVICES MULTISERVICES
+// =============================================================================
+
+model ServiceCategory {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  companyId String   @db.Uuid
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  services Service[]
+
+  @@unique([companyId, name])
+  @@map("service_categories")
+}
+
+model Service {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  companyId   String   @db.Uuid
+  categoryId  String?  @db.Uuid
+  name        String
+  description String?
+  price       BigInt
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  category   ServiceCategory? @relation(fields: [categoryId], references: [id])
+  orders     ServiceOrder[]
+  cartItems  CartItem[]
+  quoteItems QuoteItem[]
+  saleItems  SaleItem[]
+
+  @@unique([companyId, name])
+  @@map("services")
+}
+
+enum ServiceOrderStatus {
+  PENDING
+  IN_PROGRESS
+  DONE
+  DELIVERED
+  CANCELLED
+}
+
+/// Prestation demandée par un client et suivie jusqu'à sa livraison.
+model ServiceOrder {
+  id           String             @id @default(uuid(7)) @db.Uuid
+  companyId    String             @db.Uuid
+  branchId     String             @db.Uuid
+  number       String
+  serviceId    String             @db.Uuid
+  customerId   String?            @db.Uuid
+  assignedToId String?            @db.Uuid
+  /// Ligne de vente si la prestation a été facturée via le panier.
+  saleItemId   String?            @unique @db.Uuid
+  description  String?
+  price        BigInt
+  discount     BigInt             @default(0)
+  total        BigInt
+  paidAmount   BigInt             @default(0)
+  status       ServiceOrderStatus @default(PENDING)
+  dueAt        DateTime?
+  createdById  String             @db.Uuid
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  service       Service                     @relation(fields: [serviceId], references: [id])
+  customer      Customer?                   @relation(fields: [customerId], references: [id])
+  assignedTo    User?                       @relation("ServiceAssignee", fields: [assignedToId], references: [id])
+  saleItem      SaleItem?                   @relation(fields: [saleItemId], references: [id])
+  statusHistory ServiceOrderStatusHistory[]
+  payments      Payment[]
+
+  @@unique([companyId, number])
+  @@index([assignedToId, status])
+  @@map("service_orders")
+}
+
+model ServiceOrderStatusHistory {
+  id             String              @id @default(uuid(7)) @db.Uuid
+  serviceOrderId String              @db.Uuid
+  fromStatus     ServiceOrderStatus?
+  toStatus       ServiceOrderStatus
+  note           String?
+  changedById    String              @db.Uuid
+  changedAt      DateTime            @default(now())
+
+  serviceOrder ServiceOrder @relation(fields: [serviceOrderId], references: [id], onDelete: Cascade)
+
+  @@map("service_order_status_history")
+}
+
+// =============================================================================
+//  CAISSES, MOUVEMENTS D'ARGENT ET DÉPENSES
+// =============================================================================
+
+model CashRegister {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  branchId  String   @db.Uuid
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  branch   Branch        @relation(fields: [branchId], references: [id])
+  sessions CashSession[]
+
+  @@unique([branchId, name])
+  @@map("cash_registers")
+}
+
+enum CashSessionStatus {
+  OPEN
+  CLOSED
+  VALIDATED
+}
+
+/// Session de caisse : ouverture avec fond de caisse, clôture avec montants constatés par mode.
+model CashSession {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  cashRegisterId String            @db.Uuid
+  openedById     String            @db.Uuid
+  closedById     String?           @db.Uuid
+  validatedById  String?           @db.Uuid
+  status         CashSessionStatus @default(OPEN)
+  openingFloat   BigInt            @default(0)
+  openedAt       DateTime          @default(now())
+  closedAt       DateTime?
+  validatedAt    DateTime?
+  note           String?
+
+  cashRegister CashRegister       @relation(fields: [cashRegisterId], references: [id])
+  openedBy     User               @relation("CashSessionOpenedBy", fields: [openedById], references: [id])
+  closedBy     User?              @relation("CashSessionClosedBy", fields: [closedById], references: [id])
+  counts       CashSessionCount[]
+  sales        Sale[]
+  payments     Payment[]
+
+  @@index([cashRegisterId, status])
+  @@map("cash_sessions")
+}
+
+/// Clôture par mode de paiement : montant théorique, montant constaté, écart.
+model CashSessionCount {
+  cashSessionId   String @db.Uuid
+  paymentMethodId String @db.Uuid
+  expectedAmount  BigInt
+  declaredAmount  BigInt
+  difference      BigInt
+
+  cashSession CashSession @relation(fields: [cashSessionId], references: [id], onDelete: Cascade)
+
+  @@id([cashSessionId, paymentMethodId])
+  @@map("cash_session_counts")
+}
+
+enum MoneyDirection {
+  IN
+  OUT
+}
+
+enum MoneyMovementType {
+  SALE_PAYMENT
+  SERVICE_PAYMENT
+  CUSTOMER_DEBT_PAYMENT
+  SALE_REFUND
+  SUPPLIER_PAYMENT
+  EXPENSE
+  TRANSFER_IN
+  TRANSFER_OUT
+  OPENING_FLOAT
+  ADJUSTMENT
+}
+
+/// Registre de l'argent par mode de paiement : la somme donne le solde de chaque mode.
+/// Jamais modifié ni supprimé ; une correction = un nouveau mouvement.
+model MoneyMovement {
+  id              String            @id @default(uuid(7)) @db.Uuid
+  companyId       String            @db.Uuid
+  branchId        String            @db.Uuid
+  paymentMethodId String            @db.Uuid
+  cashSessionId   String?           @db.Uuid
+  direction       MoneyDirection
+  type            MoneyMovementType
+  amount          BigInt
+  sourceType      String?
+  sourceId        String?           @db.Uuid
+  note            String?
+  createdById     String            @db.Uuid
+  createdAt       DateTime          @default(now())
+
+  @@index([companyId, paymentMethodId, createdAt])
+  @@index([cashSessionId])
+  @@index([sourceType, sourceId])
+  @@map("money_movements")
+}
+
+/// Transfert d'un mode de paiement vers un autre (ex. Orange Money → Espèces).
+model FundTransfer {
+  id                  String   @id @default(uuid(7)) @db.Uuid
+  companyId           String   @db.Uuid
+  branchId            String   @db.Uuid
+  fromPaymentMethodId String   @db.Uuid
+  toPaymentMethodId   String   @db.Uuid
+  amount              BigInt
+  note                String?
+  createdById         String   @db.Uuid
+  createdAt           DateTime @default(now())
+
+  @@map("fund_transfers")
+}
+
+model ExpenseCategory {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  companyId String   @db.Uuid
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  expenses Expense[]
+
+  @@unique([companyId, name])
+  @@map("expense_categories")
+}
+
+enum ExpenseStatus {
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+model Expense {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  companyId       String        @db.Uuid
+  branchId        String        @db.Uuid
+  number          String
+  categoryId      String        @db.Uuid
+  paymentMethodId String        @db.Uuid
+  cashSessionId   String?       @db.Uuid
+  amount          BigInt
+  description     String
+  expenseDate     DateTime
+  attachmentUrl   String?
+  status          ExpenseStatus @default(APPROVED)
+  createdById     String        @db.Uuid
+  approvedById    String?       @db.Uuid
+  approvedAt      DateTime?
+  rejectReason    String?
+  createdAt       DateTime      @default(now())
+
+  category ExpenseCategory @relation(fields: [categoryId], references: [id])
+
+  @@unique([companyId, number])
+  @@index([companyId, expenseDate])
+  @@map("expenses")
+}
+
+// =============================================================================
+//  TRANSVERSE : NOTIFICATIONS, AUDIT, SYNCHRONISATION
+// =============================================================================
+
+model Notification {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @db.Uuid
+  type      String
+  title     String
+  body      String?
+  data      Json?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+/// Journal d'audit : qui a fait quoi, quand, avec les valeurs avant / après. Jamais modifié.
+model AuditLog {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  companyId  String   @db.Uuid
+  userId     String?  @db.Uuid
+  action     String
+  entityType String
+  entityId   String?
+  before     Json?
+  after      Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([companyId, createdAt])
+  @@index([entityType, entityId])
+  @@map("audit_logs")
+}
+
+enum SyncOperationStatus {
+  APPLIED
+  REJECTED
+}
+
+/// Opérations reçues du mobile (hors connexion) : l'identifiant client empêche les doublons.
+model SyncOperation {
+  /// Identifiant unique généré par l'appareil.
+  id             String              @id @db.Uuid
+  userId         String              @db.Uuid
+  type           String
+  status         SyncOperationStatus
+  resultEntityId String?             @db.Uuid
+  errorMessage   String?
+  receivedAt     DateTime            @default(now())
+
+  @@map("sync_operations")
+}

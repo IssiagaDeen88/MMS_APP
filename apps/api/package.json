@@ -1,0 +1,25 @@
+{
+  "name": "@micka/api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "API REST – backend commun de la plateforme Web et de l'application mobile",
+  "type": "module",
+  "scripts": {
+    "db:generate": "prisma generate",
+    "db:validate": "prisma validate",
+    "db:format": "prisma format",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:studio": "prisma studio",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "dotenv": "^17.4.2"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "prisma": "7.10.1"
+  }
+}
