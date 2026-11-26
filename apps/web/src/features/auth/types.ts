@@ -1,4 +1,4 @@
-import type { ModuleKey, PermissionCode } from "@micka/shared";
+import type { DataScope, ModuleKey, PermissionCode } from "@micka/shared";
 
 /** Réponse de GET /api/auth/me. */
 export interface Me {
@@ -14,7 +14,10 @@ export interface Me {
   company: { id: string; name: string; logoUrl: string | null; currency: string };
   branch: { id: string; name: string } | null;
   roles: { id: string; name: string; isSystem: boolean }[];
+  isSystemAdmin: boolean;
   permissions: PermissionCode[];
+  /** Périmètre de chaque permission accordée. */
+  scopes: Partial<Record<PermissionCode, DataScope>>;
   modules: ModuleKey[];
 }
 

@@ -12,7 +12,7 @@ export default defineConfig({
     port: 5173,
     // En développement, /api est redirigé vers l'API : le site et l'API partagent la même adresse
     // (le cookie de session fonctionne sans réglage particulier).
-    proxy: { "/api": { target: "http://localhost:4000", changeOrigin: false } },
+    proxy: { "/api": { target: process.env.API_PROXY_TARGET ?? "http://localhost:4000", changeOrigin: false } },
   },
   test: {
     include: ["src/**/*.test.ts"],

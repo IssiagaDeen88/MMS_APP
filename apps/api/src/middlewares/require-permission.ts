@@ -20,3 +20,16 @@ export function requirePermission(...codes: [PermissionCode, ...PermissionCode[]
     );
   };
 }
+
+/** Autorise si l'utilisateur connecté a AU MOINS UNE des permissions demandées. */
+export function requireAnyPermission(...codes: [PermissionCode, ...PermissionCode[]]): RequestHandler {
+  return (req, _res, next) => {
+    const { permissions } = getAuth(req);
+    if (codes.some((code) => permissions.has(code))) return next();
+    next(
+      new HttpError(403, "FORBIDDEN", "Vous n'avez pas l'autorisation d'effectuer cette action.", {
+        uneDesPermissions: codes.map((code) => ({ code, libelle: PERMISSIONS[code].label })),
+      }),
+    );
+  };
+}

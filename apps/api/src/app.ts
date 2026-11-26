@@ -8,6 +8,7 @@ import { logger } from "./lib/logger.js";
 import { errorHandler } from "./middlewares/error-handler.js";
 import { notFound } from "./middlewares/not-found.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
+import { branchesRouter } from "./modules/branches/branches.routes.js";
 import { rolesRouter } from "./modules/roles/roles.routes.js";
 import { usersRouter } from "./modules/users/users.routes.js";
 import { healthRouter } from "./routes/health.js";
@@ -29,6 +30,7 @@ export function createApp(): Express {
   app.use("/api/auth", authRouter);
   app.use("/api/users", usersRouter);
   app.use("/api/roles", rolesRouter);
+  app.use("/api/branches", branchesRouter);
 
   app.use(notFound);
   app.use(errorHandler);
