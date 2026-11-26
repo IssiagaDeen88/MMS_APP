@@ -73,12 +73,9 @@ authRouter.post("/refresh", async (req, res) => {
   const input = refreshSchema.parse(req.body ?? {});
   const token = input.client === "mobile" ? input.refreshToken : readCookie(req);
   if (!token) throw new HttpError(401, "INVALID_SESSION", "Votre session a expiré. Veuillez vous reconnecter.");
-  try {
-    sendTokens(res, input.client, await authService.refresh(token, requestMeta(req)));
-  } catch (err) {
-    if (input.client === "web") clearRefreshCookie(res);
-    throw err;
-  }
+  // En cas d'échec, le cookie n'est PAS effacé : si deux onglets renouvellent au même moment,
+  // l'échec de l'un effacerait le cookie tout juste renouvelé par l'autre. Un cookie périmé est de toute façon refusé.
+  sendTokens(res, input.client, await authService.refresh(token, requestMeta(req)));
 });
 
 /** POST /api/auth/logout : toujours 204, même si la session était déjà fermée. */
