@@ -1,0 +1,94 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/*
+ * Identité visuelle Micka Multi-Services (logo : docs/identite-visuelle/logo-mms.png).
+ * Vert MMS (#0b7a1f) pour les actions, vert vif (#43e904) en touche décorative uniquement,
+ * noir doux pour le texte, menu latéral blanc, cartes blanches sur fond gris très légèrement verdi.
+ */
+:root {
+  --radius: 0.75rem;
+
+  --background: #f5f8f5;
+  --foreground: #111813;
+  --card: #ffffff;
+  --card-foreground: #111813;
+  --popover: #ffffff;
+  --popover-foreground: #111813;
+  --primary: #0b7a1f;
+  --primary-hover: #065c16;
+  --primary-foreground: #ffffff;
+  --brand-bright: #43e904;
+  --secondary: #ebf7ec;
+  --secondary-foreground: #075218;
+  --muted: #eff3ef;
+  --muted-foreground: #5a6b5e;
+  --accent: #ebf7ec;
+  --accent-foreground: #075218;
+  --destructive: #dc2626;
+  --success: #16a34a;
+  --warning: #f59e0b;
+  --border: #e0e7e1;
+  --input: #cdd8cf;
+  --ring: #0b7a1f;
+
+  --sidebar: #ffffff;
+  --sidebar-foreground: #2c3a2f;
+  --sidebar-muted: #6b7b6f;
+  --sidebar-accent: #ebf7ec;
+  --sidebar-primary: #0b7a1f;
+  --sidebar-border: #e0e7e1;
+}
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-brand-bright: var(--brand-bright);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-border: var(--sidebar-border);
+
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body,
+  #root {
+    @apply h-full;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+}
