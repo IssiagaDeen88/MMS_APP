@@ -3,4 +3,6 @@
 export * from "./money/gnf.js";
 export * from "./permissions/catalog.js";
 export * from "./permissions/resolve.js";
+export * from "./permissions/templates.js";
 export * from "./schemas/common.js";
+export * from "./schemas/users.js";

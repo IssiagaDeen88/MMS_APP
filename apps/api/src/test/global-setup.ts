@@ -15,8 +15,20 @@ export default async function setup() {
     await admin.$disconnect();
   }
 
-  execSync("npx prisma migrate deploy", {
-    stdio: "ignore",
-    env: { ...process.env, DIRECT_URL: testEnv.DIRECT_URL },
-  });
+  // Plusieurs essais : Neon (offre gratuite) peut mettre quelques secondes à sortir de veille.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      execSync("npx prisma migrate deploy", {
+        stdio: "pipe",
+        env: { ...process.env, DIRECT_URL: testEnv.DIRECT_URL },
+      });
+      return;
+    } catch (err) {
+      if (attempt >= 3) {
+        const output = String((err as { stderr?: Buffer }).stderr ?? err).replace(/postgres(ql)?:\/\/[^@\s]*@/g, "postgresql://***@");
+        throw new Error(`Migration de la base de test impossible :\n${output}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
+    }
+  }
 }

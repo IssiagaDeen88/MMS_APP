@@ -112,7 +112,7 @@ export const PERMISSIONS = {
   "users.view": { module: "users", label: "Consulter les utilisateurs" },
   "users.create": { module: "users", label: "Créer un utilisateur", sensitive: true },
   "users.update": { module: "users", label: "Modifier un utilisateur", sensitive: true },
-  "users.disable": { module: "users", label: "Activer / désactiver un utilisateur", sensitive: true },
+  "users.disable": { module: "users", label: "Activer / désactiver / archiver un utilisateur", sensitive: true },
 
   // Rôles et permissions
   "roles.view": { module: "roles", label: "Consulter les rôles et permissions" },

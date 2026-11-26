@@ -1,4 +1,4 @@
-import { passwordSchema, requiredText } from "@micka/shared";
+import { emailSchema, passwordSchema, requiredText, usernameSchema } from "@micka/shared";
 import { z } from "zod";
 import type { PrismaClient } from "../../generated/prisma/client.js";
 import { hashPassword } from "../../lib/password.js";
@@ -18,17 +18,6 @@ export const DEFAULT_PAYMENT_METHODS = [
   { name: "Virement", kind: "BANK_TRANSFER", requiresReference: true },
   { name: "Chèque", kind: "CHEQUE", requiresReference: true },
 ] as const;
-
-const emailSchema = z.string().trim().toLowerCase().pipe(z.email({ error: "Adresse e-mail invalide." }));
-
-/** Identifiant de connexion : court (ex. « admin », « jean.camara ») ou au format e-mail. */
-const usernameSchema = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .refine((value) => /^[a-z0-9._-]{3,40}$/.test(value) || z.email().safeParse(value).success, {
-    error: "L'identifiant doit être une adresse e-mail, ou 3 à 40 caractères : lettres sans accent, chiffres, point, tiret ou souligné.",
-  });
 
 export const firstAdminInputSchema = z
   .object({

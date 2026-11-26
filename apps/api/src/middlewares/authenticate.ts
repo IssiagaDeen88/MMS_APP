@@ -65,13 +65,16 @@ export function authenticate(options: AuthenticateOptions = {}): RequestHandler 
       );
     }
 
+    const effective = await getEffectivePermissions(check.claims.userId, session.user.permissionsVersion);
     req.auth = {
       userId: check.claims.userId,
       companyId: session.user.companyId,
       branchId: session.user.branchId,
       sessionId: check.claims.sessionId,
       mustChangePassword: session.user.mustChangePassword,
-      permissions: await getEffectivePermissions(check.claims.userId, session.user.permissionsVersion),
+      isSystemAdmin: effective.isSystemAdmin,
+      permissions: effective.permissions,
+      scopes: effective.scopes,
     };
     next();
   };

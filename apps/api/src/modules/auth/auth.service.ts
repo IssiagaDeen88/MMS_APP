@@ -302,7 +302,10 @@ export async function getMe(auth: AuthContext) {
     company: user.company,
     branch: user.branch,
     roles: user.roles.map(({ role }) => role),
+    isSystemAdmin: auth.isSystemAdmin,
     permissions,
+    /** Périmètre de chaque permission : own, branch ou all (section 3.4). */
+    scopes: Object.fromEntries(auth.scopes),
     /** Modules accessibles : le Web s'en sert pour afficher ou masquer les menus. */
     modules: Object.keys(MODULES).filter((module) => permissions.some((code) => PERMISSIONS[code].module === module)),
   };
