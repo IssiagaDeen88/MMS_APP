@@ -11,7 +11,7 @@ Seul le strict nécessaire est créé à l'installation :
 
 | Élément | Décision |
 |---|---|
-| Premier administrateur | Créé par une **commande d'installation** (`pnpm setup:install` : nom, identifiant, e-mail ; mot de passe provisoire généré et affiché une seule fois). Changement du mot de passe **obligatoire** à la première connexion. |
+| Premier administrateur | Créé par la commande **`pnpm admin:create-first`** (nom, e-mail, identifiant court facultatif). L'administrateur **choisit lui-même son mot de passe** (saisie masquée, 10 caractères minimum avec lettre et chiffre) : pas de changement forcé à la première connexion. Connexion par e-mail ou par identifiant. |
 | Rôles | Uniquement **« Administrateur général »** (rôle système protégé, qui a toujours **toutes** les permissions, y compris celles ajoutées plus tard). Les autres rôles sont créés par l'administrateur selon l'organisation de l'entreprise. |
 | Modes de paiement | Liste **pré-remplie et modifiable** : Espèces, Orange Money, MTN MoMo, Virement, Chèque (référence obligatoire pour tous sauf Espèces). |
 | Paramètres de l'entreprise | Seul le **nom** est demandé à l'installation (obligatoire en base). Le reste (NIF, RCCM, adresse, logo, TVA…) est renseigné par l'administrateur. |

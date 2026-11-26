@@ -15,7 +15,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "setup:install": "tsx src/scripts/install.ts"
+    "admin:create-first": "tsx src/scripts/create-first-admin.ts"
   },
   "dependencies": {
     "@micka/shared": "workspace:*",

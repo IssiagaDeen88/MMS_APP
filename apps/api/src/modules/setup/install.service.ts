@@ -1,17 +1,17 @@
-import { requiredText } from "@micka/shared";
+import { passwordSchema, requiredText } from "@micka/shared";
 import { z } from "zod";
 import type { PrismaClient } from "../../generated/prisma/client.js";
-import { generateTemporaryPassword, hashPassword } from "../../lib/password.js";
+import { hashPassword } from "../../lib/password.js";
 
 /**
- * Installation initiale (décision 0002) : crée le strict nécessaire pour
- * que le premier administrateur puisse se connecter. La base doit être vide.
+ * Création du premier administrateur (décision 0002) : crée le strict nécessaire
+ * pour qu'il puisse se connecter. La base doit être vide.
  */
 
 export const SYSTEM_ADMIN_ROLE_NAME = "Administrateur général";
 export const MAIN_BRANCH_NAME = "Siège";
 
-const DEFAULT_PAYMENT_METHODS = [
+export const DEFAULT_PAYMENT_METHODS = [
   { name: "Espèces", kind: "CASH", requiresReference: false },
   { name: "Orange Money", kind: "MOBILE_MONEY", requiresReference: true },
   { name: "MTN MoMo", kind: "MOBILE_MONEY", requiresReference: true },
@@ -19,42 +19,70 @@ const DEFAULT_PAYMENT_METHODS = [
   { name: "Chèque", kind: "CHEQUE", requiresReference: true },
 ] as const;
 
-export const installInputSchema = z.object({
+const emailSchema = z.string().trim().toLowerCase().pipe(z.email({ error: "Adresse e-mail invalide." }));
+
+/** Identifiant de connexion : court (ex. « admin », « jean.camara ») ou au format e-mail. */
+const usernameSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .refine((value) => /^[a-z0-9._-]{3,40}$/.test(value) || z.email().safeParse(value).success, {
+    error: "L'identifiant doit être une adresse e-mail, ou 3 à 40 caractères : lettres sans accent, chiffres, point, tiret ou souligné.",
+  });
+
+export const firstAdminInputSchema = z
+  .object({
+    companyName: requiredText("Le nom de l'entreprise", 150),
+    adminFullName: requiredText("Le nom complet", 120),
+    adminEmail: emailSchema,
+    /** Facultatif : si vide, l'identifiant est l'e-mail. */
+    adminUsername: z
+      .string()
+      .trim()
+      .optional()
+      .transform((value) => (value ? value : undefined))
+      .pipe(usernameSchema.optional()),
+    password: passwordSchema,
+  })
+  .transform(({ adminUsername, ...rest }) => ({ ...rest, adminUsername: adminUsername ?? rest.adminEmail }));
+
+export type FirstAdminInput = z.input<typeof firstAdminInputSchema>;
+
+/** Schémas champ par champ, pour valider chaque réponse dès sa saisie. */
+export const firstAdminFieldSchemas = {
   companyName: requiredText("Le nom de l'entreprise", 150),
   adminFullName: requiredText("Le nom complet", 120),
-  adminUsername: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .regex(/^[a-z0-9._-]{3,40}$/, {
-      error: "L'identifiant doit faire 3 à 40 caractères : lettres sans accent, chiffres, point, tiret ou souligné.",
-    }),
-  adminEmail: z.string().trim().toLowerCase().pipe(z.email({ error: "Adresse e-mail invalide." })),
-});
-export type InstallInput = z.infer<typeof installInputSchema>;
+  adminEmail: emailSchema,
+  adminUsername: usernameSchema,
+  password: passwordSchema,
+};
 
 export class AlreadyInstalledError extends Error {
   constructor() {
-    super("Installation déjà effectuée : la base contient déjà une entreprise. Aucune modification n'a été faite.");
+    super("Un administrateur existe déjà : la base contient déjà une entreprise. Aucune modification n'a été faite.");
     this.name = "AlreadyInstalledError";
   }
 }
 
-export interface InstallResult {
+export interface FirstAdminResult {
   companyId: string;
   adminUsername: string;
   adminEmail: string;
-  /** Affiché une seule fois ; seule son empreinte est enregistrée. */
-  temporaryPassword: string;
 }
 
-/** Verrou PostgreSQL empêchant deux installations simultanées. */
+/** Verrou PostgreSQL empêchant deux créations simultanées. */
 const INSTALL_LOCK_KEY = 7_260_001;
 
-export async function installSystem(prisma: PrismaClient, rawInput: InstallInput): Promise<InstallResult> {
-  const input = installInputSchema.parse(rawInput);
-  const temporaryPassword = generateTemporaryPassword();
-  const passwordHash = await hashPassword(temporaryPassword);
+/** Neon (offre gratuite) peut mettre plusieurs secondes à sortir de veille. */
+const TRANSACTION_OPTIONS = { maxWait: 15_000, timeout: 30_000 } as const;
+
+export async function isInstalled(prisma: PrismaClient): Promise<boolean> {
+  return (await prisma.company.count()) > 0;
+}
+
+export async function createFirstAdmin(prisma: PrismaClient, rawInput: FirstAdminInput): Promise<FirstAdminResult> {
+  const input = firstAdminInputSchema.parse(rawInput);
+  const passwordHash = await hashPassword(input.password);
 
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${INSTALL_LOCK_KEY})`;
@@ -84,7 +112,8 @@ export async function installSystem(prisma: PrismaClient, rawInput: InstallInput
         username: input.adminUsername,
         email: input.adminEmail,
         passwordHash,
-        mustChangePassword: true,
+        // Mot de passe choisi par l'administrateur lui-même : pas de changement forcé.
+        mustChangePassword: false,
         roles: { create: { roleId: adminRole.id } },
       },
     });
@@ -100,7 +129,7 @@ export async function installSystem(prisma: PrismaClient, rawInput: InstallInput
     await tx.auditLog.create({
       data: {
         companyId: company.id,
-        userId: null,
+        userId: admin.id,
         action: "system.install",
         entityType: "Company",
         entityId: company.id,
@@ -114,11 +143,6 @@ export async function installSystem(prisma: PrismaClient, rawInput: InstallInput
       },
     });
 
-    return {
-      companyId: company.id,
-      adminUsername: admin.username,
-      adminEmail: input.adminEmail,
-      temporaryPassword,
-    };
-  });
+    return { companyId: company.id, adminUsername: admin.username, adminEmail: input.adminEmail };
+  }, TRANSACTION_OPTIONS);
 }
