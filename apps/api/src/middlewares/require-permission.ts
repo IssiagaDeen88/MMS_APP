@@ -1,0 +1,22 @@
+import { PERMISSIONS, type PermissionCode } from "@micka/shared";
+import type { RequestHandler } from "express";
+import { HttpError } from "../lib/http-error.js";
+import { getAuth } from "./authenticate.js";
+
+/**
+ * Refuse l'accès si l'utilisateur connecté n'a pas TOUTES les permissions demandées.
+ * Exemple : router.post("/", authenticate(), requirePermission("sales.create"), handler)
+ */
+export function requirePermission(...codes: [PermissionCode, ...PermissionCode[]]): RequestHandler {
+  return (req, _res, next) => {
+    const { permissions } = getAuth(req);
+    const missing = codes.filter((code) => !permissions.has(code));
+    if (missing.length === 0) return next();
+
+    next(
+      new HttpError(403, "FORBIDDEN", "Vous n'avez pas l'autorisation d'effectuer cette action.", {
+        permissionsManquantes: missing.map((code) => ({ code, libelle: PERMISSIONS[code].label })),
+      }),
+    );
+  };
+}

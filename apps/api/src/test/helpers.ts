@@ -1,0 +1,64 @@
+import type { PermissionCode } from "@micka/shared";
+import { hashPassword } from "../lib/password.js";
+import { prisma } from "../lib/prisma.js";
+import { clearPermissionsCache } from "../modules/auth/permissions.service.js";
+import { createFirstAdmin } from "../modules/setup/install.service.js";
+import { TEST_DATABASE } from "./test-env.js";
+
+export const ADMIN_PASSWORD = "AdminTest2026";
+
+/** Vide toutes les tables de la base de test (refuse toute autre base). */
+export async function resetDatabase(): Promise<void> {
+  const [{ db }] = (await prisma.$queryRaw<{ db: string }[]>`SELECT current_database() AS db`) as [{ db: string }];
+  if (db !== TEST_DATABASE) throw new Error(`Refus de vider la base « ${db} » : seule ${TEST_DATABASE} est autorisée.`);
+
+  const tables = await prisma.$queryRaw<{ tablename: string }[]>`
+    SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
+  if (tables.length > 0) {
+    await prisma.$executeRawUnsafe(
+      `TRUNCATE TABLE ${tables.map((t) => `"public"."${t.tablename}"`).join(", ")} RESTART IDENTITY CASCADE`,
+    );
+  }
+  clearPermissionsCache();
+}
+
+/** Installe l'entreprise et son premier administrateur (identifiant « admin »). */
+export async function seedAdmin() {
+  await createFirstAdmin(prisma, {
+    companyName: "Entreprise Test",
+    adminFullName: "Admin Test",
+    adminEmail: "admin@test.gn",
+    adminUsername: "admin",
+    password: ADMIN_PASSWORD,
+  });
+  return prisma.user.findUniqueOrThrow({ where: { username: "admin" } });
+}
+
+/** Crée un utilisateur ordinaire avec un rôle portant les permissions données. */
+export async function createUser(options: {
+  username: string;
+  password?: string;
+  permissions?: PermissionCode[];
+  mustChangePassword?: boolean;
+  status?: "ACTIVE" | "DISABLED";
+}) {
+  const company = await prisma.company.findFirstOrThrow();
+  const role = await prisma.role.create({
+    data: {
+      companyId: company.id,
+      name: `Rôle ${options.username}`,
+      permissions: { create: (options.permissions ?? []).map((permission) => ({ permission })) },
+    },
+  });
+  return prisma.user.create({
+    data: {
+      companyId: company.id,
+      fullName: `Utilisateur ${options.username}`,
+      username: options.username,
+      passwordHash: await hashPassword(options.password ?? "Utilisateur2026"),
+      mustChangePassword: options.mustChangePassword ?? false,
+      status: options.status ?? "ACTIVE",
+      roles: { create: { roleId: role.id } },
+    },
+  });
+}
