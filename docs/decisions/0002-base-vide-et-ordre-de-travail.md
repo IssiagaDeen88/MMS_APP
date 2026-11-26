@@ -11,10 +11,11 @@ Seul le strict nécessaire est créé à l'installation :
 
 | Élément | Décision |
 |---|---|
-| Premier administrateur | Créé par une **commande d'installation** (e-mail + mot de passe provisoire). Changement du mot de passe **obligatoire** à la première connexion. |
-| Rôles | Uniquement **« Administrateur général »**. Les autres rôles sont créés par l'administrateur selon l'organisation de l'entreprise. |
-| Modes de paiement | Liste **pré-remplie et modifiable** : Espèces, Orange Money, MTN MoMo, Virement, Chèque. |
-| Paramètres de l'entreprise | Vides : renseignés par l'administrateur à la première connexion. |
+| Premier administrateur | Créé par une **commande d'installation** (`pnpm setup:install` : nom, identifiant, e-mail ; mot de passe provisoire généré et affiché une seule fois). Changement du mot de passe **obligatoire** à la première connexion. |
+| Rôles | Uniquement **« Administrateur général »** (rôle système protégé, qui a toujours **toutes** les permissions, y compris celles ajoutées plus tard). Les autres rôles sont créés par l'administrateur selon l'organisation de l'entreprise. |
+| Modes de paiement | Liste **pré-remplie et modifiable** : Espèces, Orange Money, MTN MoMo, Virement, Chèque (référence obligatoire pour tous sauf Espèces). |
+| Paramètres de l'entreprise | Seul le **nom** est demandé à l'installation (obligatoire en base). Le reste (NIF, RCCM, adresse, logo, TVA…) est renseigné par l'administrateur. |
+| Agence | Une agence principale **« Siège »** est créée (renommable) : caisses, stock et utilisateurs doivent être rattachés à une agence. |
 | Permissions | Ne sont pas des données saisies : la liste fait partie du code (`packages/shared`). |
 | Données de démonstration | **Uniquement dans la base de développement**, jamais en production. |
 
