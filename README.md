@@ -1,0 +1,44 @@
+# Micka Multiservice
+
+Plateforme intégrée de gestion commerciale et multiservice, développée par **Sobanet Technology**.
+
+> Une entreprise • Un système central • Plusieurs interfaces • Des données synchronisées
+
+## Documentation
+
+- Cahier des charges de référence : [docs/cahier-des-charges/](docs/cahier-des-charges/) (version 1.3)
+- Décisions techniques : [docs/decisions/](docs/decisions/)
+
+## Structure du projet
+
+```
+apps/
+  api/        Backend – Node.js, Express, TypeScript, Prisma, PostgreSQL (à venir)
+  web/        Plateforme Web – React, Vite, TypeScript, Tailwind (à venir)
+packages/
+  shared/     Code commun : types, validation, permissions, calculs GNF (à venir)
+docs/         Cahier des charges et décisions techniques
+```
+
+## Prérequis
+
+- Node.js 24 ou plus
+- pnpm 12 (activé via Corepack)
+- Une base PostgreSQL (Neon en développement)
+
+## Commandes
+
+| Commande | Rôle |
+|---|---|
+| `pnpm install` | Installer les dépendances |
+| `pnpm dev` | Lancer les applications en développement |
+| `pnpm build` | Compiler les applications |
+| `pnpm typecheck` | Vérifier les types TypeScript |
+| `pnpm lint` | Vérifier la qualité du code |
+| `pnpm test` | Lancer les tests |
+
+## Règles de travail
+
+- Chaque étape est proposée, validée, réalisée, puis validée à nouveau avant de passer à la suivante.
+- Un commit par étape validée.
+- Aucun secret (mot de passe, adresse de base de données) dans le code : utiliser les fichiers `.env` (non versionnés).

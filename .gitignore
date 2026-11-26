@@ -1,0 +1,25 @@
+# Dépendances
+node_modules/
+
+# Builds
+dist/
+build/
+.turbo/
+coverage/
+
+# Variables d'environnement (secrets) – ne jamais versionner
+.env
+.env.*
+!.env.example
+
+# Journaux
+*.log
+logs/
+
+# Système / éditeurs
+.DS_Store
+Thumbs.db
+.idea/
+
+# Fichiers temporaires de Word
+~$*
