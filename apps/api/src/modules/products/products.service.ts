@@ -142,7 +142,7 @@ export async function listProducts(auth: AuthContext, rawQuery: unknown) {
         : await prisma.$queryRaw<{ id: string }[]>`
             SELECT p."id" FROM "products" p
             LEFT JOIN (SELECT "productId", SUM("quantity") AS q FROM "product_stocks" GROUP BY "productId") s ON s."productId" = p."id"
-            WHERE p."companyId" = ${auth.companyId}::uuid AND p."trackStock" AND COALESCE(s.q, 0) <= p."alertThreshold"`;
+            WHERE p."companyId" = ${auth.companyId}::uuid AND p."trackStock" AND COALESCE(s.q, 0) > 0 AND COALESCE(s.q, 0) <= p."alertThreshold"`;
     alertIds = rows.map((r) => r.id);
   }
 

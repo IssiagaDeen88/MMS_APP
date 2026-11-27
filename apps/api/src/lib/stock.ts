@@ -34,6 +34,8 @@ export interface StockMovementInput {
   sourceType?: string | null;
   sourceId?: string | null;
   userId: string;
+  /** Corrections et inventaires : la quantité constatée fait foi, même si le résultat est négatif. */
+  allowNegative?: boolean;
 }
 
 export interface StockMovementResult {
@@ -88,7 +90,7 @@ export async function recordStockMovement(tx: Tx, input: StockMovementInput): Pr
   } else {
     unitCost = beforeCost;
     averageCost = beforeCost;
-    if (afterMilli < 0) {
+    if (afterMilli < 0 && !input.allowNegative) {
       const company = await tx.company.findUniqueOrThrow({ where: { id: input.companyId }, select: { allowNegativeStock: true } });
       if (!company.allowNegativeStock) {
         const unit = product.unit?.symbol ? ` ${product.unit.symbol}` : "";
@@ -136,4 +138,46 @@ export async function resolveBranchId(tx: Pick<Tx, "branch">, companyId: string,
   });
   if (!branch) throw new HttpError(400, "NO_BRANCH", "Aucune agence active.");
   return branch.id;
+}
+
+/** Verrouille la ligne de stock (créée si besoin) et renvoie la quantité et le CUMP actuels. */
+export async function lockStock(tx: Tx, productId: string, branchId: string): Promise<{ quantity: number; averageCost: number }> {
+  await tx.$executeRaw`
+    INSERT INTO "product_stocks" ("productId", "branchId", "quantity", "averageCost", "updatedAt")
+    VALUES (${productId}::uuid, ${branchId}::uuid, 0, 0, now())
+    ON CONFLICT ("productId", "branchId") DO NOTHING`;
+  const [row] = await tx.$queryRaw<{ quantity: Prisma.Decimal; averageCost: bigint }[]>`
+    SELECT "quantity", "averageCost" FROM "product_stocks"
+    WHERE "productId" = ${productId}::uuid AND "branchId" = ${branchId}::uuid
+    FOR UPDATE`;
+  if (!row) throw new Error("Ligne de stock introuvable.");
+  return { quantity: fromMilli(toMilli(row.quantity)), averageCost: Number(row.averageCost) };
+}
+
+/**
+ * Amène le stock à une quantité constatée (correction) : l'écart est calculé SOUS VERROU,
+ * donc juste même si une vente a lieu au même instant. Renvoie null s'il n'y a aucun écart.
+ * Un écart positif est valorisé au CUMP actuel (ou, à défaut, au prix d'achat du produit).
+ */
+export async function adjustStockTo(
+  tx: Tx,
+  input: Omit<StockMovementInput, "quantity" | "unitCost" | "type"> & { targetQuantity: number },
+): Promise<(StockMovementResult & { difference: number; before: number }) | null> {
+  const current = await lockStock(tx, input.productId, input.branchId);
+  const differenceMilli = toMilli(input.targetQuantity) - toMilli(current.quantity);
+  if (differenceMilli === 0) return null;
+
+  let unitCost = current.averageCost;
+  if (differenceMilli > 0 && unitCost === 0) {
+    const product = await tx.product.findUnique({ where: { id: input.productId }, select: { purchasePrice: true } });
+    unitCost = Number(product?.purchasePrice ?? 0);
+  }
+  const result = await recordStockMovement(tx, {
+    ...input,
+    type: "INVENTORY_ADJUSTMENT",
+    quantity: fromMilli(differenceMilli),
+    unitCost,
+    allowNegative: true,
+  });
+  return { ...result, difference: fromMilli(differenceMilli), before: current.quantity };
 }

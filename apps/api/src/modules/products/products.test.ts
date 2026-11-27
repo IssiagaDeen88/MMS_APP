@@ -132,7 +132,8 @@ describe("Produits", () => {
     expect((await list("q=5449000000996")).body.items).toHaveLength(1);
     expect((await list("q=ART-000003")).body.items[0].name).toBe("Cahier 200 pages");
     expect((await list(`categoryId=${boissons.body.id}`)).body.total).toBe(2);
-    expect((await list("stockAlert=low")).body.items.map((p: { name: string }) => p.name)).toEqual(["Cahier 200 pages", "Jus de bissap"]);
+    // « Stock faible » exclut les ruptures (comme les badges et la synthèse).
+    expect((await list("stockAlert=low")).body.items.map((p: { name: string }) => p.name)).toEqual(["Jus de bissap"]);
     expect((await list("stockAlert=out")).body.items.map((p: { name: string }) => p.name)).toEqual(["Cahier 200 pages"]);
   });
 

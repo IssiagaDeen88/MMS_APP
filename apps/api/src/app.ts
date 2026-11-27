@@ -13,6 +13,7 @@ import { categoriesRouter } from "./modules/catalog/categories.routes.js";
 import { unitsRouter } from "./modules/catalog/units.routes.js";
 import { cashRegistersRouter } from "./modules/cash-registers/cash-registers.routes.js";
 import { paymentMethodsRouter } from "./modules/payment-methods/payment-methods.routes.js";
+import { inventoriesRouter, stockRouter } from "./modules/stock/stock.routes.js";
 import { productsRouter } from "./modules/products/products.routes.js";
 import { rolesRouter } from "./modules/roles/roles.routes.js";
 import { settingsRouter } from "./modules/settings/settings.routes.js";
@@ -43,6 +44,8 @@ export function createApp(): Express {
   app.use("/api/categories", categoriesRouter);
   app.use("/api/units", unitsRouter);
   app.use("/api/products", productsRouter);
+  app.use("/api/stock", stockRouter);
+  app.use("/api/inventories", inventoriesRouter);
 
   app.use(notFound);
   app.use(errorHandler);

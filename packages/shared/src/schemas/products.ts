@@ -119,7 +119,7 @@ export const listProductsQuerySchema = paginationSchema.extend({
   q: z.string().trim().max(100).optional(),
   categoryId: idSchema.optional(),
   status: z.enum(PRODUCT_STATUSES).default("active"),
-  /** low = stock faible (au seuil ou en dessous), out = rupture. */
+  /** low = stock faible (au-dessus de 0 mais au seuil ou en dessous), out = rupture (0 ou moins). */
   stockAlert: z.enum(STOCK_ALERTS).optional(),
 });
 
