@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { applyApiErrors } from "@/lib/form-errors";
 import { useRemoveLogo, useUpdateSettings, useUploadLogo, type Settings } from "./api";
-import { Field, SaveButton, Section } from "./components/section";
+import { Field, SaveButton, Section } from "@/components/form-section";
 
 const DEFAULT_LOGO = "/brand/logo-mms-compact.webp";
 const ACCEPTED = ["image/png", "image/jpeg", "image/webp"];

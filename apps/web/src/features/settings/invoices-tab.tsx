@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ApiError } from "@/lib/api-client";
 import { applyApiErrors } from "@/lib/form-errors";
 import { useNumbering, useUpdateNumbering, useUpdateSettings, type NumberingRow, type Settings } from "./api";
-import { Field, SaveButton, Section, Toggle } from "./components/section";
+import { Field, SaveButton, Section, Toggle } from "@/components/form-section";
 
 const textareaClass =
   "min-h-24 w-full rounded-md border border-input bg-card px-3 py-2 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30 disabled:opacity-60";

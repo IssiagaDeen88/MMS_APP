@@ -13,7 +13,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { ApiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { usePaymentMethodMutations, usePaymentMethods, type PaymentMethod } from "./api";
-import { Field, Section, Toggle } from "./components/section";
+import { Field, Section, Toggle } from "@/components/form-section";
 
 const errorMessage = (err: unknown) => (err instanceof ApiError ? err.message : "Une erreur inattendue est survenue.");
 

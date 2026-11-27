@@ -1,21 +1,33 @@
+import { lazy, Suspense, type ComponentType, type ReactNode } from "react";
 import { createBrowserRouter, Navigate } from "react-router";
 import { NAV_ITEMS } from "@/config/navigation";
 import { AccountPasswordPage, ForcedChangePasswordPage } from "@/features/auth/change-password";
-import { RedirectIfAuthenticated, RequireAuth, RequireModule } from "@/features/auth/guards";
+import { FullPageLoader, RedirectIfAuthenticated, RequireAuth, RequireModule } from "@/features/auth/guards";
 import { LoginPage } from "@/features/auth/login-page";
-import { SettingsPage } from "@/features/settings/settings-page";
-import { RoleEditorRoute } from "@/features/users/role-editor-page";
-import { RolesListPage } from "@/features/users/roles-list-page";
-import { UserDetailPage } from "@/features/users/user-detail-page";
-import { UsersListPage } from "@/features/users/users-list-page";
-import { UsersSection } from "@/features/users/users-section";
 import { AppLayout } from "@/layouts/app-layout";
 import { ComingSoonPage } from "@/pages/coming-soon-page";
 import { HomeRedirect } from "@/pages/home-redirect";
 import { NotFoundPage } from "@/pages/not-found-page";
 
+/**
+ * Chaque module est chargé à la demande (découpage du JavaScript) :
+ * l'écran de connexion et le menu s'affichent vite, même sur une connexion mobile lente.
+ */
+function lazyPage<M>(loader: () => Promise<M>, pick: (m: M) => ComponentType): ReactNode {
+  const Page = lazy(async () => ({ default: pick(await loader()) }));
+  return (
+    <Suspense fallback={<FullPageLoader />}>
+      <Page />
+    </Suspense>
+  );
+}
+
+const users = () => import("@/features/users/module");
+const settings = () => import("@/features/settings/settings-page");
+const products = () => import("@/features/products/module");
+
 /** Rubriques déjà développées : elles ont leurs propres routes ci-dessous. */
-const DEVELOPED = new Set(["/utilisateurs", "/parametres"]);
+const DEVELOPED = new Set(["/utilisateurs", "/parametres", "/produits"]);
 
 export const router = createBrowserRouter([
   {
@@ -38,34 +50,41 @@ export const router = createBrowserRouter([
           // Utilisateurs & permissions
           {
             path: "/utilisateurs",
-            element: (
-              <RequireModule modules={["users", "roles"]}>
-                <UsersSection />
-              </RequireModule>
-            ),
+            element: <RequireModule modules={["users", "roles"]}>{lazyPage(users, (m) => m.UsersSection)}</RequireModule>,
             children: [
-              { index: true, element: <UsersListPage /> },
-              { path: "roles", element: <RolesListPage /> },
-              { path: "roles/:id", element: <RoleEditorRoute /> },
+              { index: true, element: lazyPage(users, (m) => m.UsersListPage) },
+              { path: "roles", element: lazyPage(users, (m) => m.RolesListPage) },
+              { path: "roles/:id", element: lazyPage(users, (m) => m.RoleEditorRoute) },
             ],
           },
           {
             path: "/utilisateurs/:id",
-            element: (
-              <RequireModule modules={["users"]}>
-                <UserDetailPage />
-              </RequireModule>
-            ),
+            element: <RequireModule modules={["users"]}>{lazyPage(users, (m) => m.UserDetailPage)}</RequireModule>,
           },
 
           // Paramètres
           {
             path: "/parametres",
-            element: (
-              <RequireModule modules={["settings"]}>
-                <SettingsPage />
-              </RequireModule>
-            ),
+            element: <RequireModule modules={["settings"]}>{lazyPage(settings, (m) => m.SettingsPage)}</RequireModule>,
+          },
+
+          // Produits & stocks
+          {
+            path: "/produits",
+            element: <RequireModule modules={["products", "stock"]}>{lazyPage(products, (m) => m.ProductsSection)}</RequireModule>,
+            children: [
+              { index: true, element: lazyPage(products, (m) => m.ProductsListPage) },
+              { path: "categories", element: lazyPage(products, (m) => m.CategoriesPage) },
+              { path: "unites", element: lazyPage(products, (m) => m.UnitsPage) },
+            ],
+          },
+          {
+            path: "/produits/nouveau",
+            element: <RequireModule modules={["products"]}>{lazyPage(products, (m) => m.ProductNewPage)}</RequireModule>,
+          },
+          {
+            path: "/produits/:id",
+            element: <RequireModule modules={["products", "stock"]}>{lazyPage(products, (m) => m.ProductDetailPage)}</RequireModule>,
           },
 
           // Modules à venir : page provisoire.

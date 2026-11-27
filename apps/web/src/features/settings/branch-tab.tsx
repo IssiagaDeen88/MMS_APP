@@ -12,7 +12,7 @@ import { ApiError } from "@/lib/api-client";
 import { applyApiErrors } from "@/lib/form-errors";
 import { cn } from "@/lib/utils";
 import { useBranchList, useCashRegisterMutations, useCashRegisters, useUpdateBranch, type BranchInfo, type CashRegister } from "./api";
-import { Field, SaveButton, Section } from "./components/section";
+import { Field, SaveButton, Section } from "@/components/form-section";
 
 const errorMessage = (err: unknown) => (err instanceof ApiError ? err.message : "Une erreur inattendue est survenue.");
 const BRANCH_FIELDS = ["name", "address", "phone"] as const;

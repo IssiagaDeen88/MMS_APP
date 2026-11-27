@@ -7,7 +7,7 @@ import { Alert } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
 import { applyApiErrors } from "@/lib/form-errors";
 import { useUpdateSettings, type Settings } from "./api";
-import { Field, SaveButton, Section, Toggle } from "./components/section";
+import { Field, SaveButton, Section, Toggle } from "@/components/form-section";
 
 interface RulesForm {
   allowNegativeStock: boolean;
