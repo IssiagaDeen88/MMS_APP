@@ -8,6 +8,28 @@ export default defineConfig({
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
+  // Développement : toutes les dépendances préparées en une seule passe. Sinon, celles découvertes
+  // tard (pages chargées à la demande) sont préparées à part avec une 2e copie de React (« Invalid hook call »).
+  optimizeDeps: {
+    include: [
+      "react",
+      "react/jsx-runtime",
+      "react/jsx-dev-runtime",
+      "react-dom",
+      "react-dom/client",
+      "react-router",
+      "@tanstack/react-query",
+      "react-hook-form",
+      "@hookform/resolvers/zod",
+      "radix-ui",
+      "lucide-react",
+      "sonner",
+      "clsx",
+      "class-variance-authority",
+      "tailwind-merge",
+      "zod",
+    ],
+  },
   server: {
     port: 5173,
     // En développement, /api est redirigé vers l'API : le site et l'API partagent la même adresse

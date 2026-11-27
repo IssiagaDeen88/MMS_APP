@@ -25,9 +25,10 @@ function lazyPage<M>(loader: () => Promise<M>, pick: (m: M) => ComponentType): R
 const users = () => import("@/features/users/module");
 const settings = () => import("@/features/settings/settings-page");
 const products = () => import("@/features/products/module");
+const partners = () => import("@/features/partners/module");
 
 /** Rubriques déjà développées : elles ont leurs propres routes ci-dessous. */
-const DEVELOPED = new Set(["/utilisateurs", "/parametres", "/produits"]);
+const DEVELOPED = new Set(["/utilisateurs", "/parametres", "/produits", "/clients", "/fournisseurs"]);
 
 export const router = createBrowserRouter([
   {
@@ -93,6 +94,12 @@ export const router = createBrowserRouter([
             path: "/produits/:id",
             element: <RequireModule modules={["products", "stock"]}>{lazyPage(products, (m) => m.ProductDetailPage)}</RequireModule>,
           },
+
+          // Clients & fournisseurs
+          { path: "/clients", element: <RequireModule modules={["customers"]}>{lazyPage(partners, (m) => m.CustomersListPage)}</RequireModule> },
+          { path: "/clients/:id", element: <RequireModule modules={["customers"]}>{lazyPage(partners, (m) => m.CustomerDetailPage)}</RequireModule> },
+          { path: "/fournisseurs", element: <RequireModule modules={["suppliers"]}>{lazyPage(partners, (m) => m.SuppliersListPage)}</RequireModule> },
+          { path: "/fournisseurs/:id", element: <RequireModule modules={["suppliers"]}>{lazyPage(partners, (m) => m.SupplierDetailPage)}</RequireModule> },
 
           // Modules à venir : page provisoire.
           ...NAV_ITEMS.filter((item) => !DEVELOPED.has(item.path)).map((item) => ({
