@@ -44,7 +44,7 @@ export const router = createBrowserRouter([
   {
     element: <RequireAuth />,
     children: [
-      { path: "/impression/vente/:id", element: lazyPage(sales, (m) => m.SalePrintPage) },
+      { path: "/impression/:kind/:id", element: lazyPage(sales, (m) => m.PrintPage) },
       {
         element: <AppLayout />,
         children: [
@@ -105,8 +105,11 @@ export const router = createBrowserRouter([
               { index: true, element: lazyPage(sales, (m) => m.PosPage) },
               { path: "historique", element: lazyPage(sales, (m) => m.SalesListPage) },
               { path: "sessions", element: lazyPage(sales, (m) => m.SessionsPage) },
+              { path: "devis", element: lazyPage(sales, (m) => m.QuotesPage) },
+              { path: "abandons", element: lazyPage(sales, (m) => m.AbandonedCartsPage) },
             ],
           },
+          { path: "/ventes/devis/:id", element: <RequireModule modules={["sales"]}>{lazyPage(sales, (m) => m.QuoteDetailPage)}</RequireModule> },
           { path: "/ventes/sessions/:id", element: <RequireModule modules={["cash"]}>{lazyPage(sales, (m) => m.SessionDetailPage)}</RequireModule> },
           { path: "/ventes/:id", element: <RequireModule modules={["sales"]}>{lazyPage(sales, (m) => m.SaleDetailPage)}</RequireModule> },
 

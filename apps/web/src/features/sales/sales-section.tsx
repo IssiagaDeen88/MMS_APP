@@ -1,5 +1,5 @@
 import type { PermissionCode } from "@micka/shared";
-import { History, Landmark, ShoppingCart } from "lucide-react";
+import { FileText, History, Landmark, ShoppingCart, ShoppingBasket } from "lucide-react";
 import { Navigate, NavLink, Outlet, useLocation } from "react-router";
 import { useAuth } from "@/features/auth/auth-context";
 import { cn } from "@/lib/utils";
@@ -7,7 +7,9 @@ import { cn } from "@/lib/utils";
 const TABS: { to: string; label: string; icon: typeof ShoppingCart; permission: PermissionCode; end?: boolean }[] = [
   { to: "/ventes", label: "Caisse", icon: ShoppingCart, permission: "sales.create", end: true },
   { to: "/ventes/historique", label: "Historique", icon: History, permission: "sales.view" },
+  { to: "/ventes/devis", label: "Devis", icon: FileText, permission: "sales.view" },
   { to: "/ventes/sessions", label: "Sessions de caisse", icon: Landmark, permission: "cash.view" },
+  { to: "/ventes/abandons", label: "Paniers abandonnés", icon: ShoppingBasket, permission: "sales.view" },
 ];
 
 /** Rubrique « Ventes » : caisse, historique, sessions (onglets selon les droits). */

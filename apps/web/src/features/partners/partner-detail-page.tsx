@@ -1,5 +1,5 @@
 import { formatGnf } from "@micka/shared";
-import { AlertCircle, AlertTriangle, Archive, ArchiveRestore, ArrowLeft, History, Loader2, Mail, MapPin, Pencil, Phone, StickyNote, User, Wallet } from "lucide-react";
+import { AlertCircle, AlertTriangle, Archive, ArchiveRestore, ArrowLeft, History, Loader2, Mail, MapPin, Pencil, Phone, Printer, StickyNote, User, Wallet } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { toast } from "sonner";
@@ -14,8 +14,9 @@ import { useAuth } from "@/features/auth/auth-context";
 import { ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { useBalanceEntries, usePartner, usePartnerMutations, type Partner, type PartnerKind } from "./api";
+import { useBalanceEntries, usePartner, usePartnerMutations, type BalanceEntry, type Partner, type PartnerKind } from "./api";
 import { formatPhone, PARTNER_CONFIG } from "./config";
+import { CustomerPaymentDialog, printDocument } from "@/features/sales/sale-actions";
 import { PartnerFormDialog } from "./partner-form-dialog";
 
 export const CustomerDetailPage = () => <PartnerDetailPage kind="customer" />;
@@ -29,6 +30,7 @@ function PartnerDetailPage({ kind }: { kind: PartnerKind }) {
   const { archive } = usePartnerMutations(kind);
   const [editing, setEditing] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
+  const [paying, setPaying] = useState(false);
 
   if (partner.isError) {
     return (
@@ -79,7 +81,13 @@ function PartnerDetailPage({ kind }: { kind: PartnerKind }) {
             </p>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {kind === "customer" && p.balance > 0 && !archived && hasPermission("cash.collect") && (
+            <Button onClick={() => setPaying(true)}>
+              <Wallet />
+              Encaisser un règlement
+            </Button>
+          )}
           {hasPermission(config.perms.archive) && (
             <Button variant="outline" onClick={() => (archived ? void toggleArchive() : setConfirmArchive(true))} disabled={archive.isPending}>
               {archived ? <ArchiveRestore /> : <Archive />}
@@ -112,6 +120,7 @@ function PartnerDetailPage({ kind }: { kind: PartnerKind }) {
       <BalanceHistory kind={kind} id={p.id} />
 
       {editing && <PartnerFormDialog kind={kind} partner={p} onClose={() => setEditing(false)} />}
+      {paying && <CustomerPaymentDialog customer={{ id: p.id, name: p.name, balance: p.balance }} onClose={() => setPaying(false)} />}
       <ConfirmDialog
         open={confirmArchive}
         onOpenChange={setConfirmArchive}
@@ -227,7 +236,9 @@ function BalanceHistory({ kind, id }: { kind: PartnerKind; id: string }) {
                   <TableRow key={e.id}>
                     <TableCell className="whitespace-nowrap text-muted-foreground">{formatDateTime(e.createdAt)}</TableCell>
                     <TableCell className="font-medium">{e.typeLabel}</TableCell>
-                    <TableCell className="text-muted-foreground">{e.reason ?? "—"}</TableCell>
+                    <TableCell className="text-muted-foreground">
+                      <EntrySource entry={e} />
+                    </TableCell>
                     <TableCell className={cn("text-right whitespace-nowrap font-medium", e.amount < 0 && "text-success")}>
                       {e.amount > 0 ? "+" : ""}
                       {formatGnf(e.amount)}
@@ -247,7 +258,9 @@ function BalanceHistory({ kind, id }: { kind: PartnerKind; id: string }) {
                   <p className="text-xs text-muted-foreground">
                     {formatDateTime(e.createdAt)} · {e.createdBy.fullName}
                   </p>
-                  {e.reason && <p className="text-xs text-muted-foreground">{e.reason}</p>}
+                  <p className="text-xs text-muted-foreground">
+                    <EntrySource entry={e} />
+                  </p>
                 </div>
                 <div className="text-right">
                   <p className={cn("font-semibold whitespace-nowrap", e.amount < 0 && "text-success")}>
@@ -267,5 +280,26 @@ function BalanceHistory({ kind, id }: { kind: PartnerKind; id: string }) {
         </>
       )}
     </Card>
+  );
+}
+
+/** Motif d'une ligne du registre, avec un lien vers le document d'origine (facture, reçu, avoir). */
+function EntrySource({ entry: e }: { entry: BalanceEntry }) {
+  const text = e.reason ?? "—";
+  if (!e.sourceId) return <>{text}</>;
+  if (e.sourceType === "sale" || e.sourceType === "sale.cancel") {
+    return (
+      <Link to={`/ventes/${e.sourceId}`} className="text-primary hover:underline">
+        {text}
+      </Link>
+    );
+  }
+  const doc = e.sourceType === "receipt" ? ("recu" as const) : e.sourceType === "sale.return" ? ("avoir" as const) : null;
+  if (!doc) return <>{text}</>;
+  return (
+    <button type="button" className="inline-flex items-center gap-1 text-primary hover:underline" onClick={() => printDocument(doc, e.sourceId!, "ticket")}>
+      {text}
+      <Printer className="size-3.5" />
+    </button>
   );
 }

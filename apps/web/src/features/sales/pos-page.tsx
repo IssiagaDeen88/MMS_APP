@@ -22,6 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Alert } from "@/components/ui/alert";
@@ -38,9 +39,10 @@ import { ProductThumb } from "@/features/products/product-bits";
 import { api, ApiError } from "@/lib/api-client";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { cn } from "@/lib/utils";
-import { useCartList, useCartMutations, useCurrentCart, useCurrentSession, usePosSearch, type Cart, type CartLine, type Sale } from "./api";
+import { useCartList, useCartMutations, useCurrentCart, useCurrentSession, usePosSearch, useQuoteActions, type Cart, type CartLine, type QuoteDoc, type Sale } from "./api";
 import { ApprovalDialog, DiscountDialog } from "./cart-dialogs";
 import { PaymentDialog } from "./payment-dialog";
+import { printDocument } from "./sale-actions";
 import { CloseSessionDialog, OpenSessionCard, SessionBar } from "./session-components";
 
 const qty = (q: number) => q.toLocaleString("fr-FR", { maximumFractionDigits: 3 });
@@ -49,7 +51,7 @@ const errorText = (err: unknown) => (err instanceof ApiError ? err.message : "Un
 
 /** Ouvre le reçu ou la facture dans un nouvel onglet, prêt à imprimer. */
 export function printSale(id: string, format: "ticket" | "a4") {
-  window.open(`/impression/vente/${id}?format=${format}`, "_blank", "noopener");
+  printDocument("vente", id, format);
 }
 
 /** Écran de caisse : session, recherche d'articles, panier, encaissement. */
@@ -157,20 +159,26 @@ function ProductSearch({ onAdd, inputRef }: { onAdd: (productId: string) => Prom
 
   useEffect(() => inputRef.current?.focus(), [inputRef]);
 
+  // Le champ est vidé tout de suite : avec une douchette, le code suivant peut arriver avant la réponse du serveur.
   async function add(productId: string) {
-    await onAdd(productId);
     setText("");
     inputRef.current?.focus();
+    await onAdd(productId);
   }
 
   /** Entrée : code-barres ou référence exacte (douchette), ou résultat unique → ajouté directement. */
   async function onEnter() {
     const value = text.trim();
     if (!value) return;
-    const fresh = value === q && results.data ? results.data : await fetchExact(value);
+    setText("");
+    // Résultats affichés seulement s'ils correspondent au texte tapé (pas ceux de la saisie précédente).
+    const upToDate = value === q && results.data && !results.isPlaceholderData && !results.isFetching;
+    const fresh = upToDate ? results.data! : await fetchExact(value);
     const pick = fresh.find((p) => p.exact) ?? (fresh.length === 1 ? fresh[0] : undefined);
-    if (pick) await add(pick.id);
-    else if (fresh.length === 0) toast.error(`Aucun article pour « ${value} ».`);
+    if (pick) return void (await onAdd(pick.id));
+    if (fresh.length === 0) toast.error(`Aucun article pour « ${value} ».`);
+    // Plusieurs résultats : la recherche est remise pour choisir (si rien n'a été tapé depuis).
+    else setText((current) => current || value);
   }
 
   /** La douchette tape plus vite que la recherche différée : recherche immédiate du code scanné. */
@@ -247,7 +255,7 @@ function ProductSearch({ onAdd, inputRef }: { onAdd: (productId: string) => Prom
 function CartPanel({ cart, onPay }: { cart: Cart; onPay: () => void }) {
   const { hasPermission } = useAuth();
   const m = useCartMutations();
-  const [dialog, setDialog] = useState<"global-discount" | "approval" | "clear" | "abandon" | null>(null);
+  const [dialog, setDialog] = useState<"global-discount" | "approval" | "clear" | "abandon" | "quote" | null>(null);
   const t = cart.totals;
   const empty = cart.lines.length === 0;
   const blocked = cart.warnings.insufficientStock || cart.warnings.unavailableProducts || cart.discount.needsApproval;
@@ -338,7 +346,11 @@ function CartPanel({ cart, onPay }: { cart: Cart; onPay: () => void }) {
           <Receipt />
           Encaisser {empty ? "" : formatGnf(t.total)}
         </Button>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <Button variant="outline" size="sm" disabled={empty || cart.discount.needsApproval || cart.warnings.unavailableProducts} onClick={() => setDialog("quote")}>
+            <FileText />
+            Devis
+          </Button>
           <Button variant="outline" size="sm" disabled={empty || m.create.isPending} onClick={() => run(m.create.mutateAsync(undefined), "Panier mis en attente.")}>
             <PauseCircle />
             Attente
@@ -364,6 +376,7 @@ function CartPanel({ cart, onPay }: { cart: Cart; onPay: () => void }) {
           onClose={() => setDialog(null)}
         />
       )}
+      {dialog === "quote" && <QuoteDialog cart={cart} onClose={() => setDialog(null)} />}
       {dialog === "approval" && (
         <ApprovalDialog
           pct={cart.discount.pct}
@@ -558,7 +571,7 @@ function LineRow({ cart, line }: { cart: Cart; line: CartLine }) {
               formatGnf(line.unitPrice)
             )}
             {unit && ` / ${unit.symbol}`}
-            {line.priceOverridden && <span className="ml-1 text-amber-700">(prix modifié)</span>}
+            {line.priceOverridden && <span className="ml-1 text-amber-700">{cart.quoteId ? "(prix du devis)" : "(prix modifié)"}</span>}
           </p>
           {line.insufficientStock && (
             <p className="mt-0.5 text-xs text-destructive">
@@ -691,6 +704,98 @@ function SaleDoneDialog({ sale, onClose }: { sale: Sale; onClose: () => void }) 
           <Package />
           Nouvelle vente
         </Button>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Devis
+// ---------------------------------------------------------------------------
+
+/** Le panier devient un devis numéroté (imprimable), puis le panier est vidé. */
+function QuoteDialog({ cart, onClose }: { cart: Cart; onClose: () => void }) {
+  const { createFromCart } = useQuoteActions();
+  const [days, setDays] = useState("30");
+  const [note, setNote] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [quote, setQuote] = useState<QuoteDoc | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const validityDays = Number(days);
+    if (!Number.isInteger(validityDays) || validityDays < 1 || validityDays > 365) return setError("Durée de validité : entre 1 et 365 jours.");
+    try {
+      setQuote(await createFromCart.mutateAsync({ cartId: cart.id, validityDays, note: note.trim() || null }));
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && !createFromCart.isPending && onClose()}>
+      <DialogContent>
+        {quote ? (
+          <>
+            <div className="flex flex-col items-center gap-2 pt-2 text-center">
+              <CheckCircle2 className="size-12 text-success" />
+              <DialogTitle className="text-xl">Devis enregistré</DialogTitle>
+              <DialogDescription>
+                <strong className="text-foreground">{quote.number}</strong> · {formatGnf(quote.total)} · le panier a été vidé pour le client suivant.
+              </DialogDescription>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="outline" onClick={() => printDocument("devis", quote.id, "a4")}>
+                <Printer />
+                Imprimer (A4)
+              </Button>
+              <Button variant="outline" asChild>
+                <Link to={`/ventes/devis/${quote.id}`}>
+                  <FileText />
+                  Voir le devis
+                </Link>
+              </Button>
+            </div>
+            <Button onClick={onClose}>Terminé</Button>
+          </>
+        ) : (
+          <>
+            <DialogTitle>Enregistrer en devis</DialogTitle>
+            <DialogDescription>
+              {cart.customer ? `Pour ${cart.customer.name}` : "Sans client (vous pouvez en choisir un dans le panier)"} · {formatGnf(cart.totals.total)}. Aucun effet sur le stock ni sur la caisse.
+            </DialogDescription>
+            <form onSubmit={submit} className="space-y-4" noValidate>
+              {error && (
+                <Alert variant="destructive">
+                  <AlertCircle />
+                  <span>{error}</span>
+                </Alert>
+              )}
+              <div className="space-y-2">
+                <label htmlFor="quote-days" className="text-sm font-medium">
+                  Valable pendant (jours)
+                </label>
+                <Input id="quote-days" inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} />
+              </div>
+              <div className="space-y-2">
+                <label htmlFor="quote-note" className="text-sm font-medium">
+                  Note imprimée (facultative)
+                </label>
+                <Input id="quote-note" placeholder="Ex. livraison incluse" value={note} onChange={(e) => setNote(e.target.value)} />
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={onClose} disabled={createFromCart.isPending}>
+                  Annuler
+                </Button>
+                <Button type="submit" disabled={createFromCart.isPending}>
+                  {createFromCart.isPending ? <Loader2 className="animate-spin" /> : <FileText />}
+                  Enregistrer le devis
+                </Button>
+              </div>
+            </form>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );

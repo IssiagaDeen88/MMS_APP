@@ -1,4 +1,4 @@
-import type { CheckoutInput, DiscountInput, PaymentStatus, SaleStatus } from "@micka/shared";
+import type { CheckoutInput, CustomerPaymentInput, DiscountInput, PaymentStatus, QuoteState, SaleReturnInput, SaleStatus } from "@micka/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
 import type { Page } from "@/features/users/types";
@@ -78,6 +78,8 @@ export interface Cart {
   id: string;
   status: "OPEN" | "ON_HOLD" | "CONVERTED" | "ABANDONED";
   label: string | null;
+  /** Panier issu d'un devis : ses prix s'appliquent. */
+  quoteId: string | null;
   createdAt: string;
   updatedAt: string;
   customer: { id: string; name: string; phone: string | null; balance: number; creditLimit: number; availableCredit: number } | null;
@@ -123,14 +125,33 @@ export interface PosProduct {
   exact: boolean;
 }
 
+export interface CompanyPrint {
+  name: string;
+  legalName: string | null;
+  nif: string | null;
+  rccm: string | null;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+  logoUrl: string | null;
+  invoiceFooter: string | null;
+  receiptFooter: string | null;
+  vatEnabled: boolean;
+}
+
 export interface SalePayment {
   id: string;
   method: string;
   kind: SessionMethod["kind"];
+  /** sale : à la vente ; receipt : règlement ultérieur ; refund : remboursement d'un avoir (négatif). */
+  type: "sale" | "receipt" | "refund";
+  receiptNumber: string | null;
+  returnNumber: string | null;
   amount: number;
   tendered: number | null;
   change: number;
   reference: string | null;
+  cancelled: boolean;
   createdAt: string;
 }
 
@@ -142,7 +163,7 @@ export interface Sale {
   statusLabel: string;
   paymentStatus: PaymentStatus;
   paymentStatusLabel: string;
-  customer: { id: string; name: string; phone: string | null; address: string | null } | null;
+  customer: { id: string; name: string; phone: string | null; address: string | null; balance: number } | null;
   seller: { id: string; fullName: string };
   cashRegister: string | null;
   cashSessionId: string | null;
@@ -152,7 +173,9 @@ export interface Sale {
     reference: string | null;
     description: string;
     unit: string | null;
+    allowsDecimal: boolean;
     quantity: number;
+    returnedQuantity: number;
     unitPrice: number;
     discountAmount: number;
     lineTotal: number;
@@ -162,6 +185,7 @@ export interface Sale {
   discountTotal: number;
   vatTotal: number;
   total: number;
+  returnedAmount: number;
   paidAmount: number;
   due: number;
   change: number;
@@ -170,19 +194,85 @@ export interface Sale {
   discountApprovedBy: string | null;
   note: string | null;
   payments: SalePayment[];
-  company: {
-    name: string;
-    legalName: string | null;
-    nif: string | null;
-    rccm: string | null;
-    address: string | null;
-    phone: string | null;
-    email: string | null;
-    logoUrl: string | null;
-    invoiceFooter: string | null;
-    receiptFooter: string | null;
-    vatEnabled: boolean;
-  };
+  returns: { id: string; number: string; createdAt: string; reason: string; total: number; creditAmount: number; refundAmount: number; createdBy: string }[];
+  cancellation: { at: string; by: string; reason: string | null } | null;
+  canCancel: boolean;
+  canReturn: boolean;
+  company: CompanyPrint;
+}
+
+export interface SaleReturnDoc {
+  id: string;
+  number: string;
+  createdAt: string;
+  reason: string;
+  createdBy: string;
+  sale: { id: string; number: string; createdAt: string; customer: { id: string; name: string; phone: string | null; address: string | null } | null };
+  items: { id: string; description: string; reference: string | null; unit: string | null; quantity: number; amount: number; restock: boolean }[];
+  total: number;
+  creditAmount: number;
+  refundAmount: number;
+  refunds: { method: string; amount: number; reference: string | null }[];
+  company: CompanyPrint;
+}
+
+export interface ReceiptDoc {
+  id: string;
+  number: string;
+  createdAt: string;
+  cancelled: boolean;
+  customer: { id: string; name: string; phone: string | null; address: string | null } | null;
+  method: string;
+  kind: SessionMethod["kind"];
+  reference: string | null;
+  amount: number;
+  tendered: number | null;
+  change: number;
+  allocations: { saleId: string | null; number: string | null; date: string | null; amount: number }[];
+  balanceAfter: number | null;
+  cashier: string;
+  company: CompanyPrint;
+}
+
+export interface QuoteDoc {
+  id: string;
+  number: string;
+  createdAt: string;
+  validUntil: string | null;
+  state: QuoteState;
+  stateLabel: string;
+  customer: { id: string; name: string; phone: string | null; address: string | null } | null;
+  createdBy: string;
+  sale: { id: string; number: string } | null;
+  note: string | null;
+  items: { id: string; productId: string | null; reference: string | null; description: string; unit: string | null; quantity: number; unitPrice: number; discountAmount: number; lineTotal: number }[];
+  subtotal: number;
+  discountTotal: number;
+  vatTotal: number;
+  total: number;
+  company: CompanyPrint;
+}
+
+export interface QuoteListItem {
+  id: string;
+  number: string;
+  createdAt: string;
+  validUntil: string | null;
+  customer: { id: string; name: string } | null;
+  itemsCount: number;
+  total: number;
+  state: QuoteState;
+  stateLabel: string;
+}
+
+export interface AbandonedCart {
+  id: string;
+  abandonedAt: string;
+  createdAt: string;
+  user: { id: string; fullName: string };
+  customer: string | null;
+  lines: { name: string; quantity: number; unitPrice: number }[];
+  total: number;
 }
 
 export interface SaleListItem {
@@ -190,7 +280,9 @@ export interface SaleListItem {
   number: string;
   createdAt: string;
   status: SaleStatus;
+  statusLabel: string;
   paymentStatus: PaymentStatus;
+  returnedAmount: number;
   customer: { id: string; name: string } | null;
   seller: { id: string; fullName: string };
   itemsCount: number;
@@ -340,3 +432,80 @@ export const useSales = (params: SaleListParams) =>
   });
 
 export const useSale = (id: string) => useQuery({ queryKey: salesKeys.sale(id), queryFn: ({ signal }) => api.request<Sale>(`/sales/${id}`, { signal }) });
+
+// ---------------------------------------------------------------------------
+// Annulations, retours, règlements
+// ---------------------------------------------------------------------------
+
+const invalidateSales = (qc: ReturnType<typeof useQueryClient>) =>
+  Promise.all([["sales"], ["cash"], ["products"], ["partners"], ["pos"], ["quotes"], ["carts"], ["receipts"]].map((queryKey) => qc.invalidateQueries({ queryKey })));
+
+/** Annulation complète et retours (avoirs). */
+export function useSaleActions() {
+  const qc = useQueryClient();
+  return {
+    cancel: useMutation({
+      mutationFn: ({ id, reason }: { id: string; reason: string }) => api.request<Sale>(`/sales/${id}/cancel`, { method: "POST", body: { reason } }),
+      onSuccess: () => invalidateSales(qc),
+    }),
+    createReturn: useMutation({
+      mutationFn: ({ id, ...body }: SaleReturnInput & { id: string }) => api.request<SaleReturnDoc>(`/sales/${id}/returns`, { method: "POST", body }),
+      onSuccess: () => invalidateSales(qc),
+    }),
+  };
+}
+
+export const useSaleReturn = (id: string) => useQuery({ queryKey: ["sales", "return", id], queryFn: ({ signal }) => api.request<SaleReturnDoc>(`/sales/returns/${id}`, { signal }) });
+export const useReceipt = (id: string) => useQuery({ queryKey: ["receipts", id], queryFn: ({ signal }) => api.request<ReceiptDoc>(`/receipts/${id}`, { signal }) });
+
+/** Règlement d'une créance client. */
+export function useCustomerPayment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ customerId, ...body }: CustomerPaymentInput & { customerId: string }) =>
+      api.request<ReceiptDoc>(`/customers/${customerId}/payments`, { method: "POST", body }),
+    onSuccess: () => invalidateSales(qc),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Devis et paniers abandonnés
+// ---------------------------------------------------------------------------
+
+export const useQuotes = (params: { q?: string; state?: string; page: number }) =>
+  useQuery({
+    queryKey: ["quotes", params],
+    queryFn: ({ signal }) => api.request<Page<QuoteListItem>>(`/quotes?${saleQueryString(params)}`, { signal }),
+    placeholderData: keepPreviousData,
+  });
+
+export const useQuote = (id: string) => useQuery({ queryKey: ["quotes", "detail", id], queryFn: ({ signal }) => api.request<QuoteDoc>(`/quotes/${id}`, { signal }) });
+
+export function useQuoteActions() {
+  const qc = useQueryClient();
+  return {
+    createFromCart: useMutation({
+      mutationFn: ({ cartId, ...body }: { cartId: string; validityDays: number; note?: string | null }) =>
+        api.request<QuoteDoc>(`/carts/${cartId}/quote`, { method: "POST", body }),
+      onSuccess: () => invalidateSales(qc),
+    }),
+    convert: useMutation({
+      mutationFn: (id: string) => api.request<Cart>(`/quotes/${id}/convert`, { method: "POST" }),
+      onSuccess: (cart) => {
+        qc.setQueryData(salesKeys.currentCart, cart);
+        return invalidateSales(qc);
+      },
+    }),
+    refuse: useMutation({
+      mutationFn: (id: string) => api.request<QuoteDoc>(`/quotes/${id}/refuse`, { method: "POST" }),
+      onSuccess: () => invalidateSales(qc),
+    }),
+  };
+}
+
+export const useAbandonedCarts = (page: number) =>
+  useQuery({
+    queryKey: ["sales", "abandoned", page],
+    queryFn: ({ signal }) => api.request<Page<AbandonedCart>>(`/sales/abandoned-carts?page=${page}`, { signal }),
+    placeholderData: keepPreviousData,
+  });
