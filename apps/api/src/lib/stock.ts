@@ -181,3 +181,53 @@ export async function adjustStockTo(
   });
   return { ...result, difference: fromMilli(differenceMilli), before: current.quantity };
 }
+
+/**
+ * Stock de départ de produits CRÉÉS DANS LA MÊME TRANSACTION (import de produits).
+ * Ces produits n'ont encore aucune ligne de stock ni aucun mouvement : personne d'autre ne peut
+ * les vendre avant la fin de la transaction, donc pas de verrou, et le CUMP est le coût d'entrée.
+ * Les lignes sont écrites en lot (quelques requêtes pour des milliers de produits).
+ */
+export async function recordInitialStocks(
+  tx: Tx,
+  input: {
+    companyId: string;
+    branchId: string;
+    userId: string;
+    sourceType: string;
+    items: { productId: string; quantity: number; unitCost: number }[];
+  },
+): Promise<void> {
+  const items = input.items.filter((i) => toMilli(i.quantity) > 0);
+  for (const item of items) {
+    if (!Number.isSafeInteger(item.unitCost) || item.unitCost < 0) {
+      throw new HttpError(400, "INVALID_COST", "Le coût unitaire d'une entrée doit être un montant entier positif ou nul (GNF).");
+    }
+  }
+  for (let i = 0; i < items.length; i += 500) {
+    const chunk = items.slice(i, i + 500);
+    await tx.productStock.createMany({
+      data: chunk.map((item) => ({
+        productId: item.productId,
+        branchId: input.branchId,
+        quantity: fromMilli(toMilli(item.quantity)),
+        averageCost: BigInt(item.unitCost),
+      })),
+    });
+    await tx.stockMovement.createMany({
+      data: chunk.map((item) => ({
+        companyId: input.companyId,
+        branchId: input.branchId,
+        productId: item.productId,
+        type: "MANUAL_IN" as const,
+        quantity: fromMilli(toMilli(item.quantity)),
+        unitCost: BigInt(item.unitCost),
+        balanceAfter: fromMilli(toMilli(item.quantity)),
+        reason: "Stock initial",
+        sourceType: input.sourceType,
+        sourceId: item.productId,
+        createdById: input.userId,
+      })),
+    });
+  }
+}

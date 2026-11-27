@@ -10,3 +10,4 @@ export * from "./documents/numbering.js";
 export * from "./schemas/settings.js";
 export * from "./schemas/products.js";
 export * from "./schemas/stock.js";
+export * from "./schemas/product-import.js";

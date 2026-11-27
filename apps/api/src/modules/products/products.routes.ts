@@ -1,9 +1,10 @@
-import { idSchema } from "@micka/shared";
+import { idSchema, PRODUCT_IMPORT_MAX_BYTES } from "@micka/shared";
 import express, { Router, type Request, type Router as ExpressRouter } from "express";
 import type { RequestMeta } from "../../lib/audit.js";
 import { HttpError } from "../../lib/http-error.js";
 import { authenticate, getAuth } from "../../middlewares/authenticate.js";
 import { requirePermission } from "../../middlewares/require-permission.js";
+import * as productImport from "./products-import.service.js";
 import * as products from "./products.service.js";
 
 export const productsRouter: ExpressRouter = Router();
@@ -41,6 +42,26 @@ productsRouter.get("/export", requirePermission("products.export"), async (req, 
   res
     .set({ "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="produits-${date}.csv"` })
     .send(csv);
+});
+
+/** GET /api/products/import/template : modèle CSV à remplir dans Excel. */
+productsRouter.get("/import/template", requirePermission("products.create"), (_req, res) => {
+  res
+    .set({ "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="modele-import-produits.csv"' })
+    .send(productImport.templateCsv());
+});
+
+/** Corps = fichier CSV brut (2 Mo maximum). */
+const csvBody = express.raw({ type: () => true, limit: PRODUCT_IMPORT_MAX_BYTES });
+
+/** POST /api/products/import/preview : analyse du fichier, sans rien enregistrer. */
+productsRouter.post("/import/preview", requirePermission("products.create"), csvBody, async (req, res) => {
+  res.json(await productImport.previewImport(getAuth(req), req.body));
+});
+
+/** POST /api/products/import : import en tout ou rien. */
+productsRouter.post("/import", requirePermission("products.create"), csvBody, async (req, res) => {
+  res.status(201).json(await productImport.importProducts(getAuth(req), req.body, meta(req)));
 });
 
 /** POST /api/products : création (stock initial facultatif). */
