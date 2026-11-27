@@ -3,6 +3,7 @@ import { NAV_ITEMS } from "@/config/navigation";
 import { AccountPasswordPage, ForcedChangePasswordPage } from "@/features/auth/change-password";
 import { RedirectIfAuthenticated, RequireAuth, RequireModule } from "@/features/auth/guards";
 import { LoginPage } from "@/features/auth/login-page";
+import { SettingsPage } from "@/features/settings/settings-page";
 import { RoleEditorRoute } from "@/features/users/role-editor-page";
 import { RolesListPage } from "@/features/users/roles-list-page";
 import { UserDetailPage } from "@/features/users/user-detail-page";
@@ -14,7 +15,7 @@ import { HomeRedirect } from "@/pages/home-redirect";
 import { NotFoundPage } from "@/pages/not-found-page";
 
 /** Rubriques déjà développées : elles ont leurs propres routes ci-dessous. */
-const DEVELOPED = new Set(["/utilisateurs"]);
+const DEVELOPED = new Set(["/utilisateurs", "/parametres"]);
 
 export const router = createBrowserRouter([
   {
@@ -53,6 +54,16 @@ export const router = createBrowserRouter([
             element: (
               <RequireModule modules={["users"]}>
                 <UserDetailPage />
+              </RequireModule>
+            ),
+          },
+
+          // Paramètres
+          {
+            path: "/parametres",
+            element: (
+              <RequireModule modules={["settings"]}>
+                <SettingsPage />
               </RequireModule>
             ),
           },

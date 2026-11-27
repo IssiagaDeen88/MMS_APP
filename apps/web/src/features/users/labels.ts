@@ -39,6 +39,17 @@ const AUDIT_ACTIONS: Record<string, string> = {
   "role.update": "Rôle modifié",
   "role.permissions_changed": "Permissions d'un rôle modifiées",
   "role.delete": "Rôle supprimé",
+  "settings.update": "Paramètres de l'entreprise modifiés",
+  "settings.logo_updated": "Logo modifié",
+  "settings.logo_removed": "Logo retiré",
+  "settings.numbering_updated": "Numérotation modifiée",
+  "payment_method.create": "Mode de paiement ajouté",
+  "payment_method.update": "Mode de paiement modifié",
+  "payment_method.reorder": "Ordre des modes de paiement modifié",
+  "payment_method.delete": "Mode de paiement supprimé",
+  "branch.update": "Agence modifiée",
+  "cash_register.create": "Caisse créée",
+  "cash_register.update": "Caisse modifiée",
 };
 
 export function auditActionLabel(action: string): string {
