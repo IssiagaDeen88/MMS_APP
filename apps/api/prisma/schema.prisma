@@ -477,15 +477,56 @@ model Customer {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  sales         Sale[]
-  quotes        Quote[]
-  carts         Cart[]
-  serviceOrders ServiceOrder[]
-  payments      Payment[]
+  sales          Sale[]
+  quotes         Quote[]
+  carts          Cart[]
+  serviceOrders  ServiceOrder[]
+  payments       Payment[]
+  balanceEntries BalanceEntry[]
 
   @@index([companyId, name])
   @@index([companyId, phone])
   @@map("customers")
+}
+
+enum BalanceEntryType {
+  /// Solde repris à la création (créance ou dette antérieure au logiciel).
+  OPENING_BALANCE
+  SALE_CREDIT
+  SALE_RETURN
+  CUSTOMER_PAYMENT
+  SUPPLIER_INVOICE
+  SUPPLIER_RETURN
+  SUPPLIER_PAYMENT
+  ADJUSTMENT
+}
+
+/// Registre des soldes clients (créances) et fournisseurs (dettes) : chaque variation est une ligne,
+/// jamais modifiée ni supprimée. Le solde de la fiche est toujours égal au dernier « balanceAfter ».
+model BalanceEntry {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  companyId    String           @db.Uuid
+  /// Un seul des deux est renseigné.
+  customerId   String?          @db.Uuid
+  supplierId   String?          @db.Uuid
+  type         BalanceEntryType
+  /// Positif = le montant dû augmente ; négatif = il diminue (règlement, retour…).
+  amount       BigInt
+  balanceAfter BigInt
+  reason       String?
+  /// Document à l'origine de la ligne (vente, facture fournisseur, règlement…).
+  sourceType   String?
+  sourceId     String?          @db.Uuid
+  createdById  String           @db.Uuid
+  createdAt    DateTime         @default(now())
+
+  customer Customer? @relation(fields: [customerId], references: [id])
+  supplier Supplier? @relation(fields: [supplierId], references: [id])
+
+  @@index([customerId, createdAt])
+  @@index([supplierId, createdAt])
+  @@index([sourceType, sourceId])
+  @@map("balance_entries")
 }
 
 // =============================================================================
@@ -737,27 +778,32 @@ model Payment {
 // =============================================================================
 
 model Supplier {
-  id          String    @id @default(uuid(7)) @db.Uuid
-  companyId   String    @db.Uuid
-  name        String
-  contactName String?
-  phone       String?
-  email       String?
-  address     String?
-  notes       String?
+  id           String    @id @default(uuid(7)) @db.Uuid
+  companyId    String    @db.Uuid
+  name         String
+  contactName  String?
+  phone        String?
+  email        String?
+  address      String?
+  notes        String?
+  /// Conditions de paiement (ex. « 30 jours fin de mois », « comptant à la livraison »).
+  paymentTerms String?
   /// Dette actuelle envers le fournisseur.
-  balance     BigInt    @default(0)
-  isActive    Boolean   @default(true)
-  archivedAt  DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  balance      BigInt    @default(0)
+  isActive     Boolean   @default(true)
+  archivedAt   DateTime?
+  createdById  String?   @db.Uuid
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   purchaseOrders PurchaseOrder[]
   receipts       GoodsReceipt[]
   invoices       SupplierInvoice[]
   payments       SupplierPayment[]
+  balanceEntries BalanceEntry[]
 
   @@index([companyId, name])
+  @@index([companyId, phone])
   @@map("suppliers")
 }
 

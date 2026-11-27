@@ -13,6 +13,7 @@ import {
 import type { Prisma } from "../../generated/prisma/client.js";
 import { writeAudit, type RequestMeta } from "../../lib/audit.js";
 import { decodeCsv, parseCsv, toCsv } from "../../lib/csv.js";
+import { parseAmount, thousands } from "../../lib/csv-table.js";
 import { HttpError } from "../../lib/http-error.js";
 import { prisma } from "../../lib/prisma.js";
 import { recordInitialStocks, resolveBranchId } from "../../lib/stock.js";
@@ -52,15 +53,6 @@ export function templateCsv(): string {
 // ---------------------------------------------------------------------------
 
 const stripSpaces = (v: string) => v.replace(/[\s  ]/g, "");
-
-/** Montant GNF : « 15 000 », « 15000 », « 15.000 » ou « 15 000 GNF ». */
-function parseAmount(raw: string): number | null {
-  let v = stripSpaces(raw).replace(/gnf$/i, "");
-  if (/^\d{1,3}(\.\d{3})+$/.test(v)) v = v.replace(/\./g, "");
-  if (!/^\d+$/.test(v)) return null;
-  const n = Number(v);
-  return Number.isSafeInteger(n) ? n : null;
-}
 
 /** Quantité : « 12 », « 1,5 », « 1.5 », « 1 250 ». */
 function parseQuantity(raw: string): number | null {
@@ -109,8 +101,6 @@ interface Analysis {
   newCategories: Map<string, NewCategory>;
 }
 
-/** « 2 000 » (espace simple, lisible partout). */
-const thousands = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, " ");
 const lower = (v: string) => v.toLocaleLowerCase("fr");
 
 async function analyse(db: Tx, auth: AuthContext, body: unknown): Promise<Analysis> {
