@@ -1,5 +1,5 @@
 import { formatGnf } from "@micka/shared";
-import { AlertCircle, AlertTriangle, Archive, ArchiveRestore, ArrowLeft, History, Loader2, Mail, MapPin, Pencil, Phone, Printer, StickyNote, User, Wallet } from "lucide-react";
+import { AlertCircle, AlertTriangle, Archive, ArchiveRestore, ArrowLeft, ClipboardList, FileText, History, Loader2, Mail, MapPin, PackageCheck, Pencil, Phone, Plus, Printer, StickyNote, User, Wallet } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { toast } from "sonner";
@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { useBalanceEntries, usePartner, usePartnerMutations, type BalanceEntry, type Partner, type PartnerKind } from "./api";
 import { formatPhone, PARTNER_CONFIG } from "./config";
 import { CustomerPaymentDialog, printDocument } from "@/features/sales/sale-actions";
+import { SupplierPaymentDialog } from "@/features/purchases/invoices-pages";
 import { PartnerFormDialog } from "./partner-form-dialog";
 
 export const CustomerDetailPage = () => <PartnerDetailPage kind="customer" />;
@@ -25,12 +26,13 @@ export const SupplierDetailPage = () => <PartnerDetailPage kind="supplier" />;
 function PartnerDetailPage({ kind }: { kind: PartnerKind }) {
   const config = PARTNER_CONFIG[kind];
   const { id = "" } = useParams();
-  const { hasPermission } = useAuth();
+  const { hasPermission, hasModule } = useAuth();
   const partner = usePartner(kind, id);
   const { archive } = usePartnerMutations(kind);
   const [editing, setEditing] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [payingSupplier, setPayingSupplier] = useState(false);
 
   if (partner.isError) {
     return (
@@ -88,6 +90,12 @@ function PartnerDetailPage({ kind }: { kind: PartnerKind }) {
               Encaisser un règlement
             </Button>
           )}
+          {kind === "supplier" && p.balance > 0 && !archived && hasPermission("purchases.pay") && (
+            <Button onClick={() => setPayingSupplier(true)}>
+              <Wallet />
+              Régler
+            </Button>
+          )}
           {hasPermission(config.perms.archive) && (
             <Button variant="outline" onClick={() => (archived ? void toggleArchive() : setConfirmArchive(true))} disabled={archive.isPending}>
               {archived ? <ArchiveRestore /> : <Archive />}
@@ -117,9 +125,12 @@ function PartnerDetailPage({ kind }: { kind: PartnerKind }) {
         <BalanceCard kind={kind} partner={p} />
       </div>
 
+      {kind === "supplier" && hasModule("purchases") && <SupplierPurchasesCard supplier={p} archived={archived} />}
+
       <BalanceHistory kind={kind} id={p.id} />
 
       {editing && <PartnerFormDialog kind={kind} partner={p} onClose={() => setEditing(false)} />}
+      {payingSupplier && <SupplierPaymentDialog preset={{ supplier: { id: p.id, name: p.name, balance: p.balance } }} onClose={() => setPayingSupplier(false)} />}
       {paying && <CustomerPaymentDialog customer={{ id: p.id, name: p.name, balance: p.balance }} onClose={() => setPaying(false)} />}
       <ConfirmDialog
         open={confirmArchive}
@@ -132,6 +143,44 @@ function PartnerDetailPage({ kind }: { kind: PartnerKind }) {
         onConfirm={toggleArchive}
       />
     </div>
+  );
+}
+
+/** Raccourcis vers les achats du fournisseur (module Achats). */
+function SupplierPurchasesCard({ supplier: p, archived }: { supplier: Partner; archived: boolean }) {
+  const { hasPermission } = useAuth();
+  const q = `fournisseur=${p.id}`;
+  const links = [
+    { to: `/achats?${q}`, label: "Commandes", icon: <ClipboardList /> },
+    { to: `/achats/receptions?${q}`, label: "Réceptions", icon: <PackageCheck /> },
+    { to: `/achats/factures?${q}`, label: "Factures", icon: <FileText /> },
+    { to: `/achats/reglements?${q}`, label: "Règlements", icon: <Wallet /> },
+  ];
+  return (
+    <Card className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+      <div>
+        <h2 className="font-semibold">Achats</h2>
+        <p className="text-sm text-muted-foreground">Historique des approvisionnements auprès de ce fournisseur.</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {links.map((l) => (
+          <Button key={l.to} asChild variant="outline" size="sm">
+            <Link to={l.to}>
+              {l.icon}
+              {l.label}
+            </Link>
+          </Button>
+        ))}
+        {!archived && hasPermission("purchases.create") && (
+          <Button asChild size="sm">
+            <Link to={`/achats/commandes/nouvelle?fournisseur=${p.id}&nom=${encodeURIComponent(p.name)}`}>
+              <Plus />
+              Nouvelle commande
+            </Link>
+          </Button>
+        )}
+      </div>
+    </Card>
   );
 }
 
@@ -196,7 +245,7 @@ function BalanceCard({ kind, partner: p }: { kind: PartnerKind; partner: Partner
       <p className="mt-4 text-xs text-muted-foreground">
         {kind === "customer"
           ? "Les ventes à crédit et les règlements mettront ce solde à jour automatiquement (module Ventes & caisse)."
-          : "Les factures et les règlements fournisseurs mettront ce solde à jour automatiquement (module Achats)."}
+          : "Les factures, retours et règlements fournisseurs (module Achats) mettent ce solde à jour automatiquement."}
       </p>
     </Card>
   );
@@ -290,6 +339,13 @@ function EntrySource({ entry: e }: { entry: BalanceEntry }) {
   if (e.sourceType === "sale" || e.sourceType === "sale.cancel") {
     return (
       <Link to={`/ventes/${e.sourceId}`} className="text-primary hover:underline">
+        {text}
+      </Link>
+    );
+  }
+  if (e.sourceType === "supplier_invoice" || e.sourceType === "supplier_invoice.cancel") {
+    return (
+      <Link to={`/achats/factures/${e.sourceId}`} className="text-primary hover:underline">
         {text}
       </Link>
     );

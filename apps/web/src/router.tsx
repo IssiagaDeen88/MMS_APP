@@ -27,9 +27,10 @@ const settings = () => import("@/features/settings/settings-page");
 const products = () => import("@/features/products/module");
 const partners = () => import("@/features/partners/module");
 const sales = () => import("@/features/sales/module");
+const purchases = () => import("@/features/purchases/module");
 
 /** Rubriques déjà développées : elles ont leurs propres routes ci-dessous. */
-const DEVELOPED = new Set(["/utilisateurs", "/parametres", "/produits", "/clients", "/fournisseurs", "/ventes"]);
+const DEVELOPED = new Set(["/utilisateurs", "/parametres", "/produits", "/clients", "/fournisseurs", "/ventes", "/achats"]);
 
 export const router = createBrowserRouter([
   {
@@ -45,6 +46,7 @@ export const router = createBrowserRouter([
     element: <RequireAuth />,
     children: [
       { path: "/impression/:kind/:id", element: lazyPage(sales, (m) => m.PrintPage) },
+      { path: "/impression-achat/:kind/:id", element: <RequireModule modules={["purchases"]}>{lazyPage(purchases, (m) => m.PurchasePrintPage)}</RequireModule> },
       {
         element: <AppLayout />,
         children: [
@@ -112,6 +114,25 @@ export const router = createBrowserRouter([
           { path: "/ventes/devis/:id", element: <RequireModule modules={["sales"]}>{lazyPage(sales, (m) => m.QuoteDetailPage)}</RequireModule> },
           { path: "/ventes/sessions/:id", element: <RequireModule modules={["cash"]}>{lazyPage(sales, (m) => m.SessionDetailPage)}</RequireModule> },
           { path: "/ventes/:id", element: <RequireModule modules={["sales"]}>{lazyPage(sales, (m) => m.SaleDetailPage)}</RequireModule> },
+
+          // Achats
+          {
+            path: "/achats",
+            element: <RequireModule modules={["purchases"]}>{lazyPage(purchases, (m) => m.PurchasesSection)}</RequireModule>,
+            children: [
+              { index: true, element: lazyPage(purchases, (m) => m.OrdersListPage) },
+              { path: "receptions", element: lazyPage(purchases, (m) => m.ReceiptsListPage) },
+              { path: "factures", element: lazyPage(purchases, (m) => m.InvoicesListPage) },
+              { path: "reglements", element: lazyPage(purchases, (m) => m.PaymentsListPage) },
+              { path: "retours", element: lazyPage(purchases, (m) => m.ReturnsListPage) },
+            ],
+          },
+          { path: "/achats/commandes/nouvelle", element: <RequireModule modules={["purchases"]}>{lazyPage(purchases, (m) => m.OrderNewPage)}</RequireModule> },
+          { path: "/achats/commandes/:id/modifier", element: <RequireModule modules={["purchases"]}>{lazyPage(purchases, (m) => m.OrderEditPage)}</RequireModule> },
+          { path: "/achats/commandes/:id", element: <RequireModule modules={["purchases"]}>{lazyPage(purchases, (m) => m.OrderDetailPage)}</RequireModule> },
+          { path: "/achats/receptions/nouvelle", element: <RequireModule modules={["purchases"]}>{lazyPage(purchases, (m) => m.ReceiptNewPage)}</RequireModule> },
+          { path: "/achats/receptions/:id", element: <RequireModule modules={["purchases"]}>{lazyPage(purchases, (m) => m.ReceiptDetailPage)}</RequireModule> },
+          { path: "/achats/factures/:id", element: <RequireModule modules={["purchases"]}>{lazyPage(purchases, (m) => m.InvoiceDetailPage)}</RequireModule> },
 
           // Clients & fournisseurs
           { path: "/clients", element: <RequireModule modules={["customers"]}>{lazyPage(partners, (m) => m.CustomersListPage)}</RequireModule> },
