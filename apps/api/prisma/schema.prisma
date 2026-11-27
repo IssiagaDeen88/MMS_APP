@@ -542,17 +542,23 @@ enum CartStatus {
 
 /// Panier : aucun effet sur le stock ni sur la caisse tant qu'il n'est pas validé.
 model Cart {
-  id             String     @id @default(uuid(7)) @db.Uuid
-  companyId      String     @db.Uuid
-  branchId       String     @db.Uuid
-  userId         String     @db.Uuid
-  customerId     String?    @db.Uuid
-  status         CartStatus @default(OPEN)
-  label          String?
-  globalDiscount BigInt     @default(0)
-  saleId         String?    @unique @db.Uuid
-  createdAt      DateTime   @default(now())
-  updatedAt      DateTime   @updatedAt
+  id                   String     @id @default(uuid(7)) @db.Uuid
+  companyId            String     @db.Uuid
+  branchId             String     @db.Uuid
+  userId               String     @db.Uuid
+  customerId           String?    @db.Uuid
+  status               CartStatus @default(OPEN)
+  label                String?
+  globalDiscount       BigInt     @default(0)
+  /// Remise globale saisie en % (sinon en montant) : recalculée quand le panier change.
+  globalDiscountPct    Decimal?   @db.Decimal(5, 2)
+  /// Remise au-delà du plafond autorisée sur place par un responsable (jusqu'à ce %).
+  discountApprovedById String?    @db.Uuid
+  discountApprovedPct  Decimal?   @db.Decimal(5, 2)
+  discountApprovedAt   DateTime?
+  saleId               String?    @unique @db.Uuid
+  createdAt            DateTime   @default(now())
+  updatedAt            DateTime   @updatedAt
 
   user     User       @relation(fields: [userId], references: [id])
   customer Customer?  @relation(fields: [customerId], references: [id])
@@ -564,14 +570,18 @@ model Cart {
 
 /// Ligne de panier : un produit OU une prestation de service.
 model CartItem {
-  id             String  @id @default(uuid(7)) @db.Uuid
-  cartId         String  @db.Uuid
-  productId      String? @db.Uuid
-  serviceId      String? @db.Uuid
-  quantity       Decimal @db.Decimal(14, 3)
-  unitPrice      BigInt
-  discountAmount BigInt  @default(0)
-  sortOrder      Int     @default(0)
+  id              String   @id @default(uuid(7)) @db.Uuid
+  cartId          String   @db.Uuid
+  productId       String?  @db.Uuid
+  serviceId       String?  @db.Uuid
+  quantity        Decimal  @db.Decimal(14, 3)
+  unitPrice       BigInt
+  discountAmount  BigInt   @default(0)
+  /// Remise de ligne saisie en % (sinon en montant).
+  discountPct     Decimal? @db.Decimal(5, 2)
+  /// Prix modifié à la main (droit sales.price_override) : il n'est plus repris de la fiche produit.
+  priceOverridden Boolean  @default(false)
+  sortOrder       Int      @default(0)
 
   cart    Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
   product Product? @relation(fields: [productId], references: [id])
@@ -646,30 +656,32 @@ enum PaymentStatus {
 }
 
 model Sale {
-  id             String        @id @default(uuid(7)) @db.Uuid
-  companyId      String        @db.Uuid
-  branchId       String        @db.Uuid
+  id                   String        @id @default(uuid(7)) @db.Uuid
+  companyId            String        @db.Uuid
+  branchId             String        @db.Uuid
   /// Numéro de facture séquentiel (ex. FAC-2026-000125).
-  number         String
-  customerId     String?       @db.Uuid
-  sellerId       String        @db.Uuid
-  cashSessionId  String?       @db.Uuid
-  status         SaleStatus    @default(COMPLETED)
-  paymentStatus  PaymentStatus @default(UNPAID)
-  subtotal       BigInt
-  discountTotal  BigInt        @default(0)
-  vatTotal       BigInt        @default(0)
-  total          BigInt
-  paidAmount     BigInt        @default(0)
+  number               String
+  customerId           String?       @db.Uuid
+  sellerId             String        @db.Uuid
+  cashSessionId        String?       @db.Uuid
+  status               SaleStatus    @default(COMPLETED)
+  paymentStatus        PaymentStatus @default(UNPAID)
+  subtotal             BigInt
+  discountTotal        BigInt        @default(0)
+  vatTotal             BigInt        @default(0)
+  total                BigInt
+  paidAmount           BigInt        @default(0)
   /// Coût d'achat total figé au moment de la vente (calcul des marges).
-  costTotal      BigInt        @default(0)
-  note           String?
+  costTotal            BigInt        @default(0)
+  note                 String?
   /// Identifiant unique envoyé par le client (évite les doublons, mode hors ligne).
-  idempotencyKey String?       @unique
-  cancelledAt    DateTime?
-  cancelledById  String?       @db.Uuid
-  cancelReason   String?
-  createdAt      DateTime      @default(now())
+  idempotencyKey       String?       @unique
+  /// Responsable qui a autorisé une remise au-delà du plafond.
+  discountApprovedById String?       @db.Uuid
+  cancelledAt          DateTime?
+  cancelledById        String?       @db.Uuid
+  cancelReason         String?
+  createdAt            DateTime      @default(now())
 
   customer    Customer?    @relation(fields: [customerId], references: [id])
   seller      User         @relation("SaleSeller", fields: [sellerId], references: [id])
@@ -752,6 +764,8 @@ model Payment {
   branchId        String    @db.Uuid
   paymentMethodId String    @db.Uuid
   amount          BigInt
+  /// Espèces : montant remis par le client (monnaie rendue = amountTendered − amount).
+  amountTendered  BigInt?
   /// Référence de transaction notée pour contrôle (ex. numéro Orange Money).
   reference       String?
   saleId          String?   @db.Uuid
@@ -1070,6 +1084,8 @@ model CashSession {
   closedAt       DateTime?
   validatedAt    DateTime?
   note           String?
+  closingNote    String?
+  validationNote String?
 
   cashRegister CashRegister       @relation(fields: [cashRegisterId], references: [id])
   openedBy     User               @relation("CashSessionOpenedBy", fields: [openedById], references: [id])

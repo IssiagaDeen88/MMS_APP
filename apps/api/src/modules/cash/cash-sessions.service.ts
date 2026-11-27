@@ -1,0 +1,332 @@
+import { closeCashSessionSchema, listCashSessionsQuerySchema, openCashSessionSchema, validateCashSessionSchema } from "@micka/shared";
+import { Prisma } from "../../generated/prisma/client.js";
+import { writeAudit, type RequestMeta } from "../../lib/audit.js";
+import { HttpError } from "../../lib/http-error.js";
+import { toPage, toSkipTake } from "../../lib/pagination.js";
+import { prisma } from "../../lib/prisma.js";
+import { TX_OPTIONS } from "../../lib/transaction.js";
+import type { AuthContext } from "../../types/express.js";
+
+/**
+ * Sessions de caisse (section 4.7) :
+ * - ouverture avec un fond de caisse en espèces ; une seule session ouverte par caisse et par utilisateur
+ *   (garanti aussi par des index uniques partiels en base) ;
+ * - toute vente et tout encaissement sont rattachés à la session ouverte du caissier ;
+ * - clôture : pour chaque mode, le caissier déclare le montant constaté ; l'écart avec l'attendu est
+ *   calculé par mode. Sans écart, la session est validée d'office ; avec écart, un responsable
+ *   (« Valider une clôture de caisse avec écart ») doit la valider.
+ */
+
+type Db = Prisma.TransactionClient;
+
+const sessionSelect = {
+  id: true,
+  status: true,
+  openingFloat: true,
+  openedAt: true,
+  closedAt: true,
+  validatedAt: true,
+  note: true,
+  closingNote: true,
+  validationNote: true,
+  cashRegister: { select: { id: true, name: true } },
+  openedBy: { select: { id: true, fullName: true } },
+  closedBy: { select: { id: true, fullName: true } },
+  validatedById: true,
+} satisfies Prisma.CashSessionSelect;
+
+type SessionRow = Prisma.CashSessionGetPayload<{ select: typeof sessionSelect }>;
+
+const notFound = () => new HttpError(404, "CASH_SESSION_NOT_FOUND", "Session de caisse introuvable.");
+
+/** Session de la même entreprise (les caisses sont rattachées aux agences de l'entreprise). */
+const companyWhere = (auth: AuthContext) => ({ cashRegister: { branch: { companyId: auth.companyId } } });
+
+export interface SessionMethodLine {
+  paymentMethodId: string;
+  name: string;
+  kind: string;
+  requiresReference: boolean;
+  isActive: boolean;
+  /** Montants encaissés pendant la session dans ce mode. */
+  received: number;
+  paymentsCount: number;
+  /** Fond de caisse (premier mode « espèces » seulement). */
+  openingFloat: number;
+  /** Montant qui devrait se trouver dans ce mode à la clôture. */
+  expected: number;
+  declared: number | null;
+  difference: number | null;
+}
+
+/** Attendu par mode : fond de caisse (espèces) + encaissements de la session. */
+export async function sessionTotals(db: Db, companyId: string, session: { id: string; openingFloat: bigint }) {
+  // L'une après l'autre : appelée aussi dans une transaction (une requête à la fois par connexion).
+  const methods = await db.paymentMethod.findMany({ where: { companyId }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
+  const received = await db.payment.groupBy({
+    by: ["paymentMethodId"],
+    where: { cashSessionId: session.id, cancelledAt: null },
+    _sum: { amount: true },
+    _count: true,
+  });
+  const sales = await db.sale.aggregate({ where: { cashSessionId: session.id, status: { not: "CANCELLED" } }, _sum: { total: true, paidAmount: true }, _count: true });
+  const counts = await db.cashSessionCount.findMany({ where: { cashSessionId: session.id } });
+  const receivedBy = new Map(received.map((r) => [r.paymentMethodId, r]));
+  const countBy = new Map(counts.map((c) => [c.paymentMethodId, c]));
+  const firstCash = methods.find((m) => m.kind === "CASH" && m.isActive) ?? methods.find((m) => m.kind === "CASH");
+
+  const lines: SessionMethodLine[] = methods
+    // Modes actifs, et modes désactivés depuis mais utilisés pendant la session.
+    .filter((m) => m.isActive || receivedBy.has(m.id) || countBy.has(m.id))
+    .map((m) => {
+      const got = Number(receivedBy.get(m.id)?._sum.amount ?? 0);
+      const float = m.id === firstCash?.id ? Number(session.openingFloat) : 0;
+      const count = countBy.get(m.id);
+      return {
+        paymentMethodId: m.id,
+        name: m.name,
+        kind: m.kind,
+        requiresReference: m.requiresReference,
+        isActive: m.isActive,
+        received: got,
+        paymentsCount: receivedBy.get(m.id)?._count ?? 0,
+        openingFloat: float,
+        expected: count ? Number(count.expectedAmount) : got + float,
+        declared: count ? Number(count.declaredAmount) : null,
+        difference: count ? Number(count.difference) : null,
+      };
+    });
+
+  const salesTotal = Number(sales._sum.total ?? 0);
+  const salesPaid = Number(sales._sum.paidAmount ?? 0);
+  return {
+    methods: lines,
+    salesCount: sales._count,
+    salesTotal,
+    /** Part des ventes de la session laissée à crédit (créances clients). */
+    creditTotal: salesTotal - salesPaid,
+    receivedTotal: lines.reduce((s, l) => s + l.received, 0),
+    expectedTotal: lines.reduce((s, l) => s + l.expected, 0),
+    differenceTotal: counts.length ? lines.reduce((s, l) => s + (l.difference ?? 0), 0) : null,
+  };
+}
+
+async function toSession(db: Db, companyId: string, row: SessionRow) {
+  const totals = await sessionTotals(db, companyId, { id: row.id, openingFloat: row.openingFloat });
+  const validatedBy = row.validatedById
+    ? await db.user.findUnique({ where: { id: row.validatedById }, select: { id: true, fullName: true } })
+    : null;
+  const { validatedById: _v, ...rest } = row;
+  return { ...rest, openingFloat: Number(row.openingFloat), validatedBy, ...totals };
+}
+export type CashSessionDto = Awaited<ReturnType<typeof toSession>>;
+
+// ---------------------------------------------------------------------------
+// Lecture
+// ---------------------------------------------------------------------------
+
+/** Session ouverte de l'utilisateur connecté (ou null). */
+export async function findOpenSession(db: Db, auth: AuthContext) {
+  return db.cashSession.findFirst({ where: { ...companyWhere(auth), openedById: auth.userId, status: "OPEN" }, select: sessionSelect });
+}
+
+export async function getCurrentSession(auth: AuthContext) {
+  const row = await findOpenSession(prisma, auth);
+  return row ? toSession(prisma, auth.companyId, row) : null;
+}
+
+export async function getSession(auth: AuthContext, id: string) {
+  const row = await prisma.cashSession.findFirst({ where: { id, ...companyWhere(auth) }, select: sessionSelect });
+  if (!row) throw notFound();
+  if (auth.scopes.get("cash.view") === "own" && row.openedBy.id !== auth.userId && !auth.permissions.has("cash.validate")) throw notFound();
+  return toSession(prisma, auth.companyId, row);
+}
+
+export async function listSessions(auth: AuthContext, rawQuery: unknown) {
+  const query = listCashSessionsQuerySchema.parse(rawQuery);
+  const where: Prisma.CashSessionWhereInput = {
+    ...companyWhere(auth),
+    ...(query.status && { status: query.status }),
+    ...(query.cashRegisterId && { cashRegisterId: query.cashRegisterId }),
+    // Périmètre « ses propres sessions » (un responsable qui valide les clôtures voit tout).
+    ...(auth.scopes.get("cash.view") === "own" && !auth.permissions.has("cash.validate") && { openedById: auth.userId }),
+  };
+  const [rows, total] = await Promise.all([
+    prisma.cashSession.findMany({ where, select: sessionSelect, orderBy: [{ openedAt: "desc" }, { id: "desc" }], ...toSkipTake(query) }),
+    prisma.cashSession.count({ where }),
+  ]);
+  const items = [];
+  for (const row of rows) items.push(await toSession(prisma, auth.companyId, row));
+  return toPage(items, total, query);
+}
+
+/** Caisses actives de l'entreprise, avec la session ouverte de chacune (pour choisir à l'ouverture). */
+export async function listRegistersForOpening(auth: AuthContext) {
+  const registers = await prisma.cashRegister.findMany({
+    where: { branch: { companyId: auth.companyId }, isActive: true },
+    orderBy: { name: "asc" },
+    select: {
+      id: true,
+      name: true,
+      sessions: { where: { status: "OPEN" }, select: { id: true, openedAt: true, openedBy: { select: { id: true, fullName: true } } } },
+    },
+  });
+  return registers.map(({ sessions, ...r }) => ({ ...r, openSession: sessions[0] ?? null }));
+}
+
+// ---------------------------------------------------------------------------
+// Ouverture, clôture, validation
+// ---------------------------------------------------------------------------
+
+export async function openSession(auth: AuthContext, rawInput: unknown, meta: RequestMeta) {
+  const input = openCashSessionSchema.parse(rawInput);
+  try {
+    const id = await prisma.$transaction(async (tx) => {
+      const register = await tx.cashRegister.findFirst({
+        where: { id: input.cashRegisterId, branch: { companyId: auth.companyId } },
+        select: { name: true, isActive: true },
+      });
+      if (!register) throw new HttpError(404, "CASH_REGISTER_NOT_FOUND", "Caisse introuvable.");
+      if (!register.isActive) throw new HttpError(409, "CASH_REGISTER_INACTIVE", `La caisse « ${register.name} » est désactivée.`);
+
+      const mine = await findOpenSession(tx, auth);
+      if (mine) throw new HttpError(409, "SESSION_ALREADY_OPEN", `Vous avez déjà une session ouverte sur « ${mine.cashRegister.name} » : clôturez-la d'abord.`);
+      const busy = await tx.cashSession.findFirst({ where: { cashRegisterId: input.cashRegisterId, status: "OPEN" }, select: { openedBy: { select: { fullName: true } } } });
+      if (busy) throw new HttpError(409, "REGISTER_BUSY", `La caisse « ${register.name} » est déjà ouverte par ${busy.openedBy.fullName}.`);
+
+      const session = await tx.cashSession.create({
+        data: { cashRegisterId: input.cashRegisterId, openedById: auth.userId, openingFloat: BigInt(input.openingFloat), note: input.note ?? null },
+        select: { id: true },
+      });
+      await writeAudit(
+        {
+          companyId: auth.companyId,
+          userId: auth.userId,
+          action: "cash.open",
+          entityType: "CashSession",
+          entityId: session.id,
+          after: { caisse: register.name, fondDeCaisse: input.openingFloat },
+          meta,
+        },
+        tx,
+      );
+      return session.id;
+    }, TX_OPTIONS);
+    return getSession(auth, id);
+  } catch (err) {
+    // Ouverture simultanée de la même caisse : l'index unique partiel tranche.
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      throw new HttpError(409, "REGISTER_BUSY", "Cette caisse vient d'être ouverte par quelqu'un d'autre.");
+    }
+    throw err;
+  }
+}
+
+export async function closeSession(auth: AuthContext, id: string, rawInput: unknown, meta: RequestMeta) {
+  const input = closeCashSessionSchema.parse(rawInput);
+  await prisma.$transaction(async (tx) => {
+    // Verrou : aucune vente ne peut s'ajouter à la session pendant sa clôture.
+    const [locked] = await tx.$queryRaw<{ status: string; openedById: string }[]>`
+      SELECT s."status", s."openedById" FROM "cash_sessions" s
+      JOIN "cash_registers" r ON r."id" = s."cashRegisterId"
+      JOIN "branches" b ON b."id" = r."branchId"
+      WHERE s."id" = ${id}::uuid AND b."companyId" = ${auth.companyId}::uuid
+      FOR UPDATE OF s`;
+    if (!locked) throw notFound();
+    if (locked.status !== "OPEN") throw new HttpError(409, "SESSION_NOT_OPEN", "Cette session est déjà clôturée.");
+    if (locked.openedById !== auth.userId && !auth.isSystemAdmin && !auth.permissions.has("cash.validate")) {
+      throw new HttpError(403, "FORBIDDEN", "Seul le caissier qui a ouvert la session (ou un responsable) peut la clôturer.");
+    }
+
+    const session = await tx.cashSession.findUniqueOrThrow({ where: { id }, select: { openingFloat: true, cashRegister: { select: { name: true } } } });
+    const totals = await sessionTotals(tx, auth.companyId, { id, openingFloat: session.openingFloat });
+    const declared = new Map(input.counts.map((c) => [c.paymentMethodId, c.declaredAmount]));
+    const missing = totals.methods.filter((m) => !declared.has(m.paymentMethodId));
+    if (missing.length > 0) {
+      throw new HttpError(400, "COUNTS_MISSING", `Indiquez le montant constaté pour : ${missing.map((m) => m.name).join(", ")}.`);
+    }
+    const unknown = input.counts.filter((c) => !totals.methods.some((m) => m.paymentMethodId === c.paymentMethodId));
+    if (unknown.length > 0) throw new HttpError(400, "INVALID_PAYMENT_METHOD", "Mode de paiement inconnu dans la clôture.");
+
+    const lines = totals.methods.map((m) => {
+      const d = declared.get(m.paymentMethodId)!;
+      return { paymentMethodId: m.paymentMethodId, name: m.name, expected: m.expected, declared: d, difference: d - m.expected };
+    });
+    await tx.cashSessionCount.createMany({
+      data: lines.map((l) => ({
+        cashSessionId: id,
+        paymentMethodId: l.paymentMethodId,
+        expectedAmount: BigInt(l.expected),
+        declaredAmount: BigInt(l.declared),
+        difference: BigInt(l.difference),
+      })),
+    });
+    const hasDifference = lines.some((l) => l.difference !== 0);
+    const now = new Date();
+    await tx.cashSession.update({
+      where: { id },
+      data: {
+        status: hasDifference ? "CLOSED" : "VALIDATED",
+        closedById: auth.userId,
+        closedAt: now,
+        closingNote: input.note ?? null,
+        // Sans écart : validée d'office (aucun responsable n'a besoin d'intervenir).
+        ...(!hasDifference && { validatedAt: now }),
+      },
+    });
+    await writeAudit(
+      {
+        companyId: auth.companyId,
+        userId: auth.userId,
+        action: "cash.close",
+        entityType: "CashSession",
+        entityId: id,
+        after: {
+          caisse: session.cashRegister.name,
+          ventes: totals.salesCount,
+          ecartTotal: lines.reduce((s, l) => s + l.difference, 0),
+          modes: lines.map((l) => ({ mode: l.name, attendu: l.expected, constate: l.declared, ecart: l.difference })),
+        },
+        meta,
+      },
+      tx,
+    );
+  }, TX_OPTIONS);
+  return getSession(auth, id);
+}
+
+export async function validateSession(auth: AuthContext, id: string, rawInput: unknown, meta: RequestMeta) {
+  const input = validateCashSessionSchema.parse(rawInput);
+  await prisma.$transaction(async (tx) => {
+    const session = await tx.cashSession.findFirst({
+      where: { id, ...companyWhere(auth) },
+      select: { status: true, openedById: true, closedById: true, cashRegister: { select: { name: true } } },
+    });
+    if (!session) throw notFound();
+    if (session.status !== "CLOSED") {
+      throw new HttpError(409, "SESSION_NOT_CLOSED", session.status === "OPEN" ? "La session doit d'abord être clôturée." : "Cette clôture est déjà validée.");
+    }
+    // Contrôle à 2 personnes : on ne valide pas l'écart de sa propre caisse (sauf administrateur général).
+    if (!auth.isSystemAdmin && (session.openedById === auth.userId || session.closedById === auth.userId)) {
+      throw new HttpError(403, "SELF_VALIDATION", "Un autre responsable doit valider l'écart de votre propre caisse.");
+    }
+    const diff = await tx.cashSessionCount.aggregate({ where: { cashSessionId: id }, _sum: { difference: true } });
+    await tx.cashSession.update({
+      where: { id },
+      data: { status: "VALIDATED", validatedById: auth.userId, validatedAt: new Date(), validationNote: input.note ?? null },
+    });
+    await writeAudit(
+      {
+        companyId: auth.companyId,
+        userId: auth.userId,
+        action: "cash.validate",
+        entityType: "CashSession",
+        entityId: id,
+        after: { caisse: session.cashRegister.name, ecartTotal: Number(diff._sum.difference ?? 0), note: input.note ?? null },
+        meta,
+      },
+      tx,
+    );
+  }, TX_OPTIONS);
+  return getSession(auth, id);
+}

@@ -13,3 +13,4 @@ export * from "./schemas/stock.js";
 export * from "./schemas/product-import.js";
 export * from "./schemas/partners.js";
 export * from "./schemas/partner-import.js";
+export * from "./schemas/sales.js";
