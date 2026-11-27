@@ -1,5 +1,5 @@
 import { formatGnf } from "@micka/shared";
-import { AlertCircle, Download, Loader2, Package, Plus, Search } from "lucide-react";
+import { AlertCircle, Download, FileUp, Loader2, Package, Plus, Search } from "lucide-react";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { toast } from "sonner";
@@ -16,12 +16,14 @@ import { downloadFile } from "@/lib/api-files";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { categoryTree, useCategories, useProducts, type ProductListParams } from "./api";
 import { formatQuantity, ProductThumb, StockBadge } from "./product-bits";
+import { ProductImportDialog } from "./product-import-dialog";
 
 export function ProductsListPage() {
   const { hasPermission } = useAuth();
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState(params.get("q") ?? "");
   const [exporting, setExporting] = useState(false);
+  const [importing, setImporting] = useState(false);
   const q = useDebouncedValue(search.trim());
 
   // Filtres gardés dans l'adresse : un lien « stock faible » peut s'ouvrir directement filtré.
@@ -99,6 +101,12 @@ export function ProductsListPage() {
               </Button>
             )}
             {hasPermission("products.create") && (
+              <Button variant="outline" onClick={() => setImporting(true)} aria-label="Importer (CSV)">
+                <FileUp />
+                <span className="hidden lg:inline">Importer</span>
+              </Button>
+            )}
+            {hasPermission("products.create") && (
               <Button asChild aria-label="Nouveau produit">
                 <Link to="/produits/nouveau">
                   <Plus />
@@ -127,12 +135,18 @@ export function ProductsListPage() {
             {q || filters.categoryId || filters.stockAlert ? "Modifiez la recherche ou les filtres." : "Commencez par créer vos produits."}
           </p>
           {!q && !filters.categoryId && !filters.stockAlert && hasPermission("products.create") && (
-            <Button asChild className="mt-4">
-              <Link to="/produits/nouveau">
-                <Plus />
-                Créer un produit
-              </Link>
-            </Button>
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              <Button asChild>
+                <Link to="/produits/nouveau">
+                  <Plus />
+                  Créer un produit
+                </Link>
+              </Button>
+              <Button variant="outline" onClick={() => setImporting(true)}>
+                <FileUp />
+                Importer depuis Excel
+              </Button>
+            </div>
           )}
         </Card>
       ) : (
@@ -203,6 +217,7 @@ export function ProductsListPage() {
           />
         </>
       )}
+      {importing && <ProductImportDialog onClose={() => setImporting(false)} />}
     </div>
   );
 }

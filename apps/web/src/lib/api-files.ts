@@ -1,4 +1,4 @@
-import { api } from "./api-client";
+import { api, ApiError } from "./api-client";
 
 /**
  * Échanges de fichiers avec l'API (hors JSON) : envoi d'une image brute,
@@ -47,4 +47,29 @@ export async function downloadFile(path: string, fallbackName: string): Promise<
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * Envoie un fichier brut (ex. CSV à importer) et renvoie la réponse JSON.
+ * En cas de refus, l'erreur garde le code et le détail renvoyés par l'API (ex. erreurs ligne par ligne).
+ */
+export async function postFile<T>(path: string, body: Blob, fallbackError: string): Promise<T> {
+  const res = await withAuth((token) =>
+    fetch(`/api${path}`, {
+      method: "POST",
+      headers: { "Content-Type": body.type || "text/csv", ...(token && { Authorization: `Bearer ${token}` }) },
+      body,
+      credentials: "include",
+    }),
+  );
+  if (!res.ok) {
+    let error: { code?: string; message?: string; details?: unknown } = {};
+    try {
+      error = ((await res.json()) as { error?: typeof error }).error ?? {};
+    } catch {
+      // Réponse non JSON : message par défaut.
+    }
+    throw new ApiError(res.status, error.code ?? "ERROR", error.message ?? fallbackError, error.details);
+  }
+  return (await res.json()) as T;
 }

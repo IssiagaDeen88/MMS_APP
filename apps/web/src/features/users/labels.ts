@@ -58,6 +58,7 @@ const AUDIT_ACTIONS: Record<string, string> = {
   "unit.update": "Unité modifiée",
   "unit.delete": "Unité supprimée",
   "product.create": "Produit créé",
+  "product.import": "Import de produits",
   "product.update": "Produit modifié",
   "product.archive": "Produit archivé",
   "product.restore": "Produit restauré",

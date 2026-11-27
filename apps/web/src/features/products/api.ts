@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
-import { uploadBinary } from "@/lib/api-files";
+import type { ProductImportAnalysis, ProductImportResult } from "@micka/shared";
+import { postFile, uploadBinary } from "@/lib/api-files";
 import type { Page } from "@/features/users/types";
 
 // ---------------------------------------------------------------------------
@@ -124,6 +125,21 @@ function useInvalidate() {
       queryClient.invalidateQueries({ queryKey: productKeys.categories }),
       queryClient.invalidateQueries({ queryKey: productKeys.units }),
     ]);
+}
+
+/** Import CSV : analyse (aucun enregistrement), puis import en tout ou rien. */
+export function useProductImport() {
+  const invalidate = useInvalidate();
+  const queryClient = useQueryClient();
+  return {
+    preview: useMutation({
+      mutationFn: (file: Blob) => postFile<ProductImportAnalysis>("/products/import/preview", file, "Analyse du fichier impossible."),
+    }),
+    run: useMutation({
+      mutationFn: (file: Blob) => postFile<ProductImportResult>("/products/import", file, "Import impossible."),
+      onSuccess: () => Promise.all([invalidate(), queryClient.invalidateQueries({ queryKey: ["stock"] })]),
+    }),
+  };
 }
 
 export function useProductMutations() {
