@@ -4,6 +4,7 @@ import type { RequestMeta } from "../../lib/audit.js";
 import { authenticate, getAuth } from "../../middlewares/authenticate.js";
 import { requireAnyPermission, requirePermission } from "../../middlewares/require-permission.js";
 import * as receipts from "./goods-receipts.service.js";
+import * as lookup from "./purchases-lookup.service.js";
 import * as orders from "./purchase-orders.service.js";
 import * as invoices from "./supplier-invoices.service.js";
 
@@ -123,4 +124,20 @@ supplierPaymentsRouter.post("/", requirePermission("purchases.pay"), async (req,
 });
 supplierPaymentsRouter.post("/:id/cancel", requirePermission("purchases.pay"), async (req, res) => {
   res.json(await invoices.cancelSupplierPayment(getAuth(req), id(req), req.body, meta(req)));
+});
+
+// ---------------------------------------------------------------------------
+// /api/purchases/lookup : recherches des écrans d'achat
+// ---------------------------------------------------------------------------
+
+export const purchasesLookupRouter: ExpressRouter = Router();
+purchasesLookupRouter.use(authenticate(), requirePermission("purchases.view"));
+purchasesLookupRouter.get("/products", async (req, res) => {
+  res.json(await lookup.searchPurchaseProducts(getAuth(req), req.query));
+});
+purchasesLookupRouter.get("/suppliers", async (req, res) => {
+  res.json(await lookup.searchPurchaseSuppliers(getAuth(req), req.query));
+});
+purchasesLookupRouter.get("/payment-methods", requirePermission("purchases.pay"), async (req, res) => {
+  res.json(await lookup.listPurchasePaymentMethods(getAuth(req)));
 });

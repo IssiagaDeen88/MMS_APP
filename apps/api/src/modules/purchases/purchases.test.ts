@@ -253,5 +253,12 @@ describe("Factures, retours et règlements", () => {
     expect((await call(m).post("/api/supplier-invoices").send({ supplierId, reference: "X", invoiceDate: "2026-11-01", amount: 1 })).status).toBe(403);
     expect((await call(m).post("/api/supplier-payments").send({ supplierId, amount: 1, paymentMethodId: methods["Espèces"] })).status).toBe(403);
     expect((await call(m).get("/api/supplier-invoices/export")).status).toBe(403);
+
+    // Recherches des écrans d'achat, sans accès au catalogue ni aux Paramètres.
+    const found = (await call(m).get("/api/purchases/lookup/products?q=riz")).body;
+    expect(found).toEqual([expect.objectContaining({ name: "Riz parfumé", purchasePrice: 9000, unit: "kg", stock: 5 })]);
+    expect((await call(m).get("/api/purchases/lookup/suppliers?q=madina")).body).toHaveLength(1);
+    expect((await call(m).get("/api/purchases/lookup/payment-methods")).status).toBe(403);
+    expect((await call(admin).get("/api/purchases/lookup/payment-methods")).body.map((x: { name: string }) => x.name)).toContain("Espèces");
   });
 });
