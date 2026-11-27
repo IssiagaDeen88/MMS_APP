@@ -19,6 +19,7 @@ import { customersRouter } from "./modules/customers/customers.routes.js";
 import { suppliersRouter } from "./modules/suppliers/suppliers.routes.js";
 import { cashRouter } from "./modules/cash/cash.routes.js";
 import { cartsRouter, posRouter, quotesRouter, receiptsRouter, salesRouter } from "./modules/sales/sales.routes.js";
+import { goodsReceiptsRouter, purchaseOrdersRouter, supplierInvoicesRouter, supplierPaymentsRouter, supplierReturnsRouter } from "./modules/purchases/purchases.routes.js";
 import { rolesRouter } from "./modules/roles/roles.routes.js";
 import { settingsRouter } from "./modules/settings/settings.routes.js";
 import { usersRouter } from "./modules/users/users.routes.js";
@@ -58,6 +59,11 @@ export function createApp(): Express {
   app.use("/api/sales", salesRouter);
   app.use("/api/quotes", quotesRouter);
   app.use("/api/receipts", receiptsRouter);
+  app.use("/api/purchase-orders", purchaseOrdersRouter);
+  app.use("/api/goods-receipts", goodsReceiptsRouter);
+  app.use("/api/supplier-returns", supplierReturnsRouter);
+  app.use("/api/supplier-invoices", supplierInvoicesRouter);
+  app.use("/api/supplier-payments", supplierPaymentsRouter);
 
   app.use(notFound);
   app.use(errorHandler);

@@ -51,6 +51,8 @@ export interface SessionMethodLine {
   /** Montants encaissés pendant la session dans ce mode. */
   received: number;
   paymentsCount: number;
+  /** Montants sortis de la caisse pendant la session dans ce mode (règlements fournisseurs). */
+  paidOut: number;
   /** Fond de caisse (premier mode « espèces » seulement). */
   openingFloat: number;
   /** Montant qui devrait se trouver dans ce mode à la clôture. */
@@ -59,7 +61,7 @@ export interface SessionMethodLine {
   difference: number | null;
 }
 
-/** Attendu par mode : fond de caisse (espèces) + encaissements de la session. */
+/** Attendu par mode : fond de caisse (espèces) + encaissements − sorties (règlements fournisseurs) de la session. */
 export async function sessionTotals(db: Db, companyId: string, session: { id: string; openingFloat: bigint }) {
   // L'une après l'autre : appelée aussi dans une transaction (une requête à la fois par connexion).
   const methods = await db.paymentMethod.findMany({ where: { companyId }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
@@ -69,17 +71,24 @@ export async function sessionTotals(db: Db, companyId: string, session: { id: st
     _sum: { amount: true },
     _count: true,
   });
+  const paidOut = await db.supplierPayment.groupBy({
+    by: ["paymentMethodId"],
+    where: { cashSessionId: session.id, cancelledAt: null },
+    _sum: { amount: true },
+  });
   const sales = await db.sale.aggregate({ where: { cashSessionId: session.id, status: { not: "CANCELLED" } }, _sum: { total: true, paidAmount: true }, _count: true });
   const counts = await db.cashSessionCount.findMany({ where: { cashSessionId: session.id } });
   const receivedBy = new Map(received.map((r) => [r.paymentMethodId, r]));
+  const paidOutBy = new Map(paidOut.map((r) => [r.paymentMethodId, Number(r._sum.amount ?? 0)]));
   const countBy = new Map(counts.map((c) => [c.paymentMethodId, c]));
   const firstCash = methods.find((m) => m.kind === "CASH" && m.isActive) ?? methods.find((m) => m.kind === "CASH");
 
   const lines: SessionMethodLine[] = methods
     // Modes actifs, et modes désactivés depuis mais utilisés pendant la session.
-    .filter((m) => m.isActive || receivedBy.has(m.id) || countBy.has(m.id))
+    .filter((m) => m.isActive || receivedBy.has(m.id) || paidOutBy.has(m.id) || countBy.has(m.id))
     .map((m) => {
       const got = Number(receivedBy.get(m.id)?._sum.amount ?? 0);
+      const out = paidOutBy.get(m.id) ?? 0;
       const float = m.id === firstCash?.id ? Number(session.openingFloat) : 0;
       const count = countBy.get(m.id);
       return {
@@ -90,8 +99,9 @@ export async function sessionTotals(db: Db, companyId: string, session: { id: st
         isActive: m.isActive,
         received: got,
         paymentsCount: receivedBy.get(m.id)?._count ?? 0,
+        paidOut: out,
         openingFloat: float,
-        expected: count ? Number(count.expectedAmount) : got + float,
+        expected: count ? Number(count.expectedAmount) : got + float - out,
         declared: count ? Number(count.declaredAmount) : null,
         difference: count ? Number(count.difference) : null,
       };
@@ -106,6 +116,7 @@ export async function sessionTotals(db: Db, companyId: string, session: { id: st
     /** Part des ventes de la session laissée à crédit (créances clients). */
     creditTotal: salesTotal - salesPaid,
     receivedTotal: lines.reduce((s, l) => s + l.received, 0),
+    paidOutTotal: lines.reduce((s, l) => s + l.paidOut, 0),
     expectedTotal: lines.reduce((s, l) => s + l.expected, 0),
     differenceTotal: counts.length ? lines.reduce((s, l) => s + (l.difference ?? 0), 0) : null,
   };

@@ -827,6 +827,7 @@ model Supplier {
   receipts       GoodsReceipt[]
   invoices       SupplierInvoice[]
   payments       SupplierPayment[]
+  returns        SupplierReturn[]
   balanceEntries BalanceEntry[]
 
   @@index([companyId, name])
@@ -843,25 +844,34 @@ enum PurchaseOrderStatus {
 }
 
 model PurchaseOrder {
-  id          String              @id @default(uuid(7)) @db.Uuid
-  companyId   String              @db.Uuid
-  branchId    String              @db.Uuid
-  number      String
-  supplierId  String              @db.Uuid
-  status      PurchaseOrderStatus @default(DRAFT)
-  orderedAt   DateTime?
-  expectedAt  DateTime?
-  total       BigInt              @default(0)
-  note        String?
-  createdById String              @db.Uuid
-  createdAt   DateTime            @default(now())
-  updatedAt   DateTime            @updatedAt
+  id            String              @id @default(uuid(7)) @db.Uuid
+  companyId     String              @db.Uuid
+  branchId      String              @db.Uuid
+  number        String
+  supplierId    String              @db.Uuid
+  status        PurchaseOrderStatus @default(DRAFT)
+  orderedAt     DateTime?
+  expectedAt    DateTime?
+  total         BigInt              @default(0)
+  note          String?
+  orderedById   String?             @db.Uuid
+  /// Clôture d'une commande reçue en partie : le reliquat ne sera pas livré.
+  closedAt      DateTime?
+  closedById    String?             @db.Uuid
+  closeReason   String?
+  cancelledAt   DateTime?
+  cancelledById String?             @db.Uuid
+  cancelReason  String?
+  createdById   String              @db.Uuid
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
 
   supplier Supplier            @relation(fields: [supplierId], references: [id])
   items    PurchaseOrderItem[]
   receipts GoodsReceipt[]
 
   @@unique([companyId, number])
+  @@index([companyId, supplierId, createdAt])
   @@map("purchase_orders")
 }
 
@@ -889,15 +899,22 @@ model GoodsReceipt {
   supplierId      String   @db.Uuid
   purchaseOrderId String?  @db.Uuid
   receivedAt      DateTime @default(now())
+  /// Valeur de la réception (quantités × coûts), en GNF.
+  total           BigInt   @default(0)
+  /// Valeur des marchandises renvoyées au fournisseur depuis cette réception.
+  returnedAmount  BigInt   @default(0)
   note            String?
   createdById     String   @db.Uuid
+  createdAt       DateTime @default(now())
 
   supplier      Supplier           @relation(fields: [supplierId], references: [id])
   purchaseOrder PurchaseOrder?     @relation(fields: [purchaseOrderId], references: [id])
   items         GoodsReceiptItem[]
   invoices      SupplierInvoice[]
+  returns       SupplierReturn[]
 
   @@unique([companyId, number])
+  @@index([companyId, supplierId, receivedAt])
   @@map("goods_receipts")
 }
 
@@ -908,12 +925,47 @@ model GoodsReceiptItem {
   purchaseOrderItemId String? @db.Uuid
   quantity            Decimal @db.Decimal(14, 3)
   unitCost            BigInt
+  returnedQuantity    Decimal @default(0) @db.Decimal(14, 3)
 
-  goodsReceipt      GoodsReceipt       @relation(fields: [goodsReceiptId], references: [id], onDelete: Cascade)
-  product           Product            @relation(fields: [productId], references: [id])
-  purchaseOrderItem PurchaseOrderItem? @relation(fields: [purchaseOrderItemId], references: [id])
+  goodsReceipt      GoodsReceipt         @relation(fields: [goodsReceiptId], references: [id], onDelete: Cascade)
+  product           Product              @relation(fields: [productId], references: [id])
+  purchaseOrderItem PurchaseOrderItem?   @relation(fields: [purchaseOrderItemId], references: [id])
+  returnItems       SupplierReturnItem[]
 
   @@map("goods_receipt_items")
+}
+
+/// Retour de marchandises au fournisseur : sortie de stock et baisse de la dette.
+model SupplierReturn {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  companyId      String   @db.Uuid
+  branchId       String   @db.Uuid
+  supplierId     String   @db.Uuid
+  goodsReceiptId String   @db.Uuid
+  reason         String
+  amount         BigInt
+  createdById    String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  supplier     Supplier             @relation(fields: [supplierId], references: [id])
+  goodsReceipt GoodsReceipt         @relation(fields: [goodsReceiptId], references: [id])
+  items        SupplierReturnItem[]
+
+  @@index([companyId, supplierId, createdAt])
+  @@map("supplier_returns")
+}
+
+model SupplierReturnItem {
+  id                 String  @id @default(uuid(7)) @db.Uuid
+  supplierReturnId   String  @db.Uuid
+  goodsReceiptItemId String  @db.Uuid
+  quantity           Decimal @db.Decimal(14, 3)
+  amount             BigInt
+
+  supplierReturn   SupplierReturn   @relation(fields: [supplierReturnId], references: [id], onDelete: Cascade)
+  goodsReceiptItem GoodsReceiptItem @relation(fields: [goodsReceiptItemId], references: [id])
+
+  @@map("supplier_return_items")
 }
 
 enum SupplierInvoiceStatus {
@@ -934,7 +986,13 @@ model SupplierInvoice {
   dueDate        DateTime?
   amount         BigInt
   paidAmount     BigInt                @default(0)
+  /// Part de la facture annulée par des retours au fournisseur (reste dû = montant − retourné − payé).
+  returnedAmount BigInt                @default(0)
   status         SupplierInvoiceStatus @default(UNPAID)
+  note           String?
+  cancelledAt    DateTime?
+  cancelledById  String?               @db.Uuid
+  cancelReason   String?
   createdById    String                @db.Uuid
   createdAt      DateTime              @default(now())
 
@@ -942,6 +1000,7 @@ model SupplierInvoice {
   goodsReceipt GoodsReceipt?     @relation(fields: [goodsReceiptId], references: [id])
   payments     SupplierPayment[]
 
+  @@index([companyId, supplierId, invoiceDate])
   @@map("supplier_invoices")
 }
 
@@ -955,14 +1014,21 @@ model SupplierPayment {
   cashSessionId     String?   @db.Uuid
   amount            BigInt
   reference         String?
+  /// Un règlement réparti sur plusieurs factures donne plusieurs lignes : même groupId (= id de la 1re).
+  groupId           String?   @db.Uuid
+  note              String?
   paidAt            DateTime  @default(now())
   createdById       String    @db.Uuid
   cancelledAt       DateTime?
+  cancelledById     String?   @db.Uuid
   cancelReason      String?
 
   supplier        Supplier         @relation(fields: [supplierId], references: [id])
   supplierInvoice SupplierInvoice? @relation(fields: [supplierInvoiceId], references: [id])
 
+  @@index([companyId, supplierId, paidAt])
+  @@index([groupId])
+  @@index([cashSessionId])
   @@map("supplier_payments")
 }
 
