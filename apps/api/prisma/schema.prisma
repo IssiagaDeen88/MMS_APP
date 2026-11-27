@@ -33,15 +33,19 @@ model Company {
   address                  String?
   phone                    String?
   email                    String?
+  /// Adresse publique du logo (servi par l'API depuis company_logos), avec un numéro de version.
   logoUrl                  String?
   currency                 String   @default("GNF")
   timezone                 String   @default("Africa/Conakry")
   vatEnabled               Boolean  @default(false)
   vatRate                  Decimal  @default(18) @db.Decimal(5, 2)
   invoiceFooter            String?
+  receiptFooter            String?
   allowNegativeStock       Boolean  @default(false)
   defaultMaxDiscountPct    Decimal  @default(0) @db.Decimal(5, 2)
   expenseApprovalThreshold BigInt   @default(0)
+  /// Seuil d'alerte de stock proposé par défaut pour les nouveaux produits.
+  defaultAlertThreshold    Decimal  @default(0) @db.Decimal(14, 3)
   createdAt                DateTime @default(now())
   updatedAt                DateTime @updatedAt
 
@@ -100,12 +104,38 @@ model PaymentMethod {
 
 enum DocumentType {
   INVOICE
+  RECEIPT
   QUOTE
   SALE_RETURN
   PURCHASE_ORDER
   GOODS_RECEIPT
   SERVICE_ORDER
   EXPENSE
+}
+
+/// Logo de l'entreprise (image stockée en base : sauvegardée avec le reste des données).
+model CompanyLogo {
+  companyId String   @id @db.Uuid
+  data      Bytes
+  mimeType  String
+  size      Int
+  updatedAt DateTime @updatedAt
+
+  @@map("company_logos")
+}
+
+/// Format de numérotation de chaque type de document (ex. préfixe FAC, 6 chiffres → FAC-2026-000125).
+model DocumentFormat {
+  companyId   String       @db.Uuid
+  type        DocumentType
+  prefix      String
+  padding     Int          @default(6)
+  /// La numérotation repart de 1 chaque année.
+  resetYearly Boolean      @default(true)
+  updatedAt   DateTime     @updatedAt
+
+  @@id([companyId, type])
+  @@map("document_formats")
 }
 
 /// Compteurs de numérotation : séquentiels, sans trou ni doublon (ex. FAC-2026-000125).

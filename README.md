@@ -25,6 +25,17 @@ docs/         Cahier des charges et décisions techniques
 - Node.js 24 ou plus
 - pnpm 12 (activé via Corepack)
 - Une base PostgreSQL (Neon en développement)
+- PostgreSQL 17 installé sur le poste, **uniquement pour les tests automatiques** (rapides et indépendants d'Internet)
+
+### Base de test locale
+
+1. Installer PostgreSQL 17 pour Windows (installateur EnterpriseDB, service sur le port 5432).
+2. Créer `apps/api/.env.test` (jamais versionné) :
+   ```
+   TEST_DATABASE_URL="postgresql://postgres:MOT_DE_PASSE@localhost:5432/micka_test"
+   ```
+3. `pnpm test` crée la base `micka_test`, lui applique les migrations et la vide avant chaque test.
+   Sans `.env.test`, les tests utilisent une base `micka_test` sur le serveur Neon du `.env` (plus lent).
 
 ## Commandes
 

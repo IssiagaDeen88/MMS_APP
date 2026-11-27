@@ -32,6 +32,12 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
     return;
   }
 
+  // Corps trop volumineux (limite d'express.json() ou d'un envoi de fichier).
+  if (typeof err === "object" && err !== null && "type" in err && err.type === "entity.too.large") {
+    res.status(413).json({ error: { code: "FILE_TOO_LARGE", message: "Le contenu envoyé est trop volumineux." } });
+    return;
+  }
+
   req.log.error({ err }, "Erreur non gérée");
   res.status(500).json({
     error: { code: "INTERNAL_ERROR", message: "Une erreur interne est survenue. Veuillez réessayer." },
