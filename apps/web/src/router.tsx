@@ -76,11 +76,18 @@ export const router = createBrowserRouter([
               { index: true, element: lazyPage(products, (m) => m.ProductsListPage) },
               { path: "categories", element: lazyPage(products, (m) => m.CategoriesPage) },
               { path: "unites", element: lazyPage(products, (m) => m.UnitsPage) },
+              { path: "stock", element: lazyPage(products, (m) => m.StockOverviewPage) },
+              { path: "mouvements", element: lazyPage(products, (m) => m.MovementsPage) },
+              { path: "inventaires", element: lazyPage(products, (m) => m.InventoriesPage) },
             ],
           },
           {
             path: "/produits/nouveau",
             element: <RequireModule modules={["products"]}>{lazyPage(products, (m) => m.ProductNewPage)}</RequireModule>,
+          },
+          {
+            path: "/produits/inventaires/:id",
+            element: <RequireModule modules={["stock"]}>{lazyPage(products, (m) => m.InventoryPage)}</RequireModule>,
           },
           {
             path: "/produits/:id",

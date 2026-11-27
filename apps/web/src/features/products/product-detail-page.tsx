@@ -1,5 +1,5 @@
 import { formatGnf } from "@micka/shared";
-import { AlertCircle, Archive, ArchiveRestore, ArrowLeft, ImageUp, Loader2, Pencil, Trash2 } from "lucide-react";
+import { AlertCircle, Archive, ArchiveRestore, ArrowDownToLine, ArrowLeft, ArrowUpFromLine, ImageUp, Loader2, Pencil, Scale, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
@@ -15,6 +15,9 @@ import { resizeImage } from "@/lib/image";
 import { useProduct, useProductMutations, type ProductDetail } from "./api";
 import { formatQuantity, NoImage, StockBadge } from "./product-bits";
 import { ProductForm } from "./product-form";
+import { MovementsTable } from "./movements-table";
+import { useMovements } from "./stock-api";
+import { StockOperationDialog, type StockOperation } from "./stock-operation-dialog";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -86,6 +89,9 @@ export function ProductDetailPage() {
   const { update, archive } = useProductMutations();
   const [editing, setEditing] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
+  const [operation, setOperation] = useState<StockOperation | null>(null);
+  const [movementsPage, setMovementsPage] = useState(1);
+  const movements = useMovements({ productId: id, page: movementsPage }, hasPermission("stock.view"));
 
   if (product.isError) {
     return (
@@ -193,12 +199,36 @@ export function ProductDetailPage() {
             <Card className="p-5">
               <h3 className="font-semibold">Stock</h3>
               {p.trackStock ? (
+                <>
                 <div className="mt-2 divide-y">
                   <Row label="Quantité en stock">{formatQuantity(p.stock.quantity, p.unit)}</Row>
                   <Row label="Seuil d'alerte">{formatQuantity(p.alertThreshold, p.unit)}</Row>
                   <Row label="Valeur du stock">{formatGnf(p.stock.value)}</Row>
                   <Row label="Mouvements enregistrés">{p.movementsCount}</Row>
                 </div>
+                {!archived && (hasPermission("stock.create") || hasPermission("stock.adjust")) && (
+                  <div className="mt-4 flex flex-wrap gap-2 border-t pt-4">
+                    {hasPermission("stock.create") && (
+                      <>
+                        <Button size="sm" variant="outline" onClick={() => setOperation("entry")}>
+                          <ArrowDownToLine />
+                          Entrée
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => setOperation("exit")}>
+                          <ArrowUpFromLine />
+                          Sortie
+                        </Button>
+                      </>
+                    )}
+                    {hasPermission("stock.adjust") && (
+                      <Button size="sm" variant="ghost" onClick={() => setOperation("adjust")}>
+                        <Scale />
+                        Corriger
+                      </Button>
+                    )}
+                  </div>
+                )}
+                </>
               ) : (
                 <p className="mt-3 text-sm text-muted-foreground">Le stock de ce produit n'est pas suivi.</p>
               )}
@@ -217,6 +247,15 @@ export function ProductDetailPage() {
           </Card>
         </div>
       </div>
+
+      {p.trackStock && hasPermission("stock.view") && (
+        <section className="space-y-3">
+          <h3 className="text-lg font-semibold">Mouvements de stock</h3>
+          <MovementsTable data={movements.data} loading={movements.isLoading} showProduct={false} onPageChange={setMovementsPage} />
+        </section>
+      )}
+
+      {operation && <StockOperationDialog product={p} operation={operation} onClose={() => setOperation(null)} />}
 
       <ConfirmDialog
         open={confirmArchive}
