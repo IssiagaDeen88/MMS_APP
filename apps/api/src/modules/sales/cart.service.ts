@@ -26,7 +26,7 @@ import { priceCart } from "./pricing.js";
 
 type Db = Prisma.TransactionClient;
 
-const cartInclude = {
+export const cartInclude = {
   customer: { select: { id: true, name: true, phone: true, balance: true, creditLimit: true, archivedAt: true } },
   items: {
     orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
@@ -125,6 +125,8 @@ export async function toCartDto(db: Db, auth: AuthContext, cart: CartRow) {
     id: cart.id,
     status: cart.status,
     label: cart.label,
+    /** Panier issu d'un devis : ses prix s'appliquent. */
+    quoteId: cart.quoteId,
     createdAt: cart.createdAt,
     updatedAt: cart.updatedAt,
     customer,
@@ -164,7 +166,7 @@ export type CartDto = Awaited<ReturnType<typeof toCartDto>>;
  * « nouveau panier » et « reprendre un panier » passent l'un après l'autre. Sans lui, deux onglets
  * ou deux requêtes simultanées pourraient créer deux paniers en cours (aussi interdit en base).
  */
-async function lockUserCarts(db: Db, auth: AuthContext) {
+export async function lockUserCarts(db: Db, auth: AuthContext) {
   await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`carts:${auth.userId}`}))`;
 }
 
@@ -172,7 +174,7 @@ async function lockUserCarts(db: Db, auth: AuthContext) {
  * Le panier en cours laisse la place (nouveau panier, reprise d'un panier en attente) :
  * mis en attente s'il contient des articles, supprimé s'il est vide (il n'a rien à conserver).
  */
-async function setAsideOpenCarts(db: Db, auth: AuthContext, exceptId?: string) {
+export async function setAsideOpenCarts(db: Db, auth: AuthContext, exceptId?: string) {
   const where = { companyId: auth.companyId, userId: auth.userId, status: "OPEN" as const, ...(exceptId && { id: { not: exceptId } }) };
   await db.cart.deleteMany({ where: { ...where, items: { none: {} } } });
   await db.cart.updateMany({ where, data: { status: "ON_HOLD" } });

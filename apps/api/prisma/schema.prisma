@@ -557,6 +557,8 @@ model Cart {
   discountApprovedPct  Decimal?   @db.Decimal(5, 2)
   discountApprovedAt   DateTime?
   saleId               String?    @unique @db.Uuid
+  /// Panier issu d\'un devis : les prix du devis s\'appliquent.
+  quoteId              String?    @db.Uuid
   createdAt            DateTime   @default(now())
   updatedAt            DateTime   @updatedAt
 
@@ -670,7 +672,10 @@ model Sale {
   discountTotal        BigInt        @default(0)
   vatTotal             BigInt        @default(0)
   total                BigInt
+  /// Encaissé net (paiements − remboursements).
   paidAmount           BigInt        @default(0)
+  /// Montant des articles retournés (avoirs). Reste dû = total − retourné − encaissé net.
+  returnedAmount       BigInt        @default(0)
   /// Coût d'achat total figé au moment de la vente (calcul des marges).
   costTotal            BigInt        @default(0)
   note                 String?
@@ -723,14 +728,17 @@ model SaleItem {
 }
 
 model SaleReturn {
-  id           String   @id @default(uuid(7)) @db.Uuid
-  companyId    String   @db.Uuid
-  saleId       String   @db.Uuid
-  number       String
-  reason       String
-  refundAmount BigInt   @default(0)
-  createdById  String   @db.Uuid
-  createdAt    DateTime @default(now())
+  id            String   @id @default(uuid(7)) @db.Uuid
+  companyId     String   @db.Uuid
+  saleId        String   @db.Uuid
+  number        String
+  reason        String
+  refundAmount  BigInt   @default(0)
+  /// Part de l\'avoir qui a réduit le reste dû de la vente (créance du client).
+  creditAmount  BigInt   @default(0)
+  cashSessionId String?  @db.Uuid
+  createdById   String   @db.Uuid
+  createdAt     DateTime @default(now())
 
   sale  Sale             @relation(fields: [saleId], references: [id])
   items SaleReturnItem[]
@@ -766,6 +774,10 @@ model Payment {
   amount          BigInt
   /// Espèces : montant remis par le client (monnaie rendue = amountTendered − amount).
   amountTendered  BigInt?
+  /// Règlement d\'une créance : numéro du reçu (REC-…), commun aux lignes d\'un même règlement.
+  receiptNumber   String?
+  /// Remboursement d\'un retour (montant négatif) : avoir concerné.
+  saleReturnId    String?   @db.Uuid
   /// Référence de transaction notée pour contrôle (ex. numéro Orange Money).
   reference       String?
   saleId          String?   @db.Uuid
@@ -784,6 +796,7 @@ model Payment {
   cashSession  CashSession?  @relation(fields: [cashSessionId], references: [id])
 
   @@index([companyId, paymentMethodId, createdAt])
+  @@index([companyId, receiptNumber])
   @@map("payments")
 }
 

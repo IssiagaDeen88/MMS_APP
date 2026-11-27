@@ -1,7 +1,8 @@
-import { checkoutSchema, listSalesQuerySchema, PAYMENT_STATUS_LABELS, SALE_STATUS_LABELS, type PaymentStatus, type SaleStatus } from "@micka/shared";
+import { checkoutSchema, listAbandonedCartsQuerySchema, listSalesQuerySchema, PAYMENT_STATUS_LABELS, SALE_STATUS_LABELS, type PaymentStatus, type SaleStatus } from "@micka/shared";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { writeAudit, type RequestMeta } from "../../lib/audit.js";
 import { recordBalanceEntry } from "../../lib/balances.js";
+import { toCsv } from "../../lib/csv.js";
 import { HttpError } from "../../lib/http-error.js";
 import { nextDocumentNumber } from "../../lib/numbering.js";
 import { toPage, toSkipTake } from "../../lib/pagination.js";
@@ -38,7 +39,8 @@ export async function checkout(auth: AuthContext, cartId: string, rawInput: unkn
       if (!item.product || item.product.archivedAt || !item.product.isActive) {
         throw new HttpError(409, "PRODUCT_ARCHIVED", `« ${item.product?.name ?? "Article"} » n'est plus en vente : retirez-le du panier.`);
       }
-      if (item.priceOverridden && !auth.permissions.has("sales.price_override")) {
+      // Prix d'un devis : accordés au moment du devis, ils ne demandent pas le droit de modifier les prix.
+      if (item.priceOverridden && !cart.quoteId && !auth.permissions.has("sales.price_override")) {
         throw new HttpError(403, "PRICE_OVERRIDE_FORBIDDEN", `Le prix de « ${item.product.name} » a été modifié : vous n'avez pas ce droit.`);
       }
       if (!item.priceOverridden && item.unitPrice !== item.product.salePrice) {
@@ -91,6 +93,15 @@ export async function checkout(auth: AuthContext, cartId: string, rawInput: unkn
             : `Crédit insuffisant pour « ${customer.name} » : ${formatAmount(available)} disponible(s), ${formatAmount(due)} demandé(s).`,
           { available, due },
         );
+      }
+    }
+
+    // Devis transformé : il doit être encore valable, et ne sert qu'une fois.
+    if (cart.quoteId) {
+      const [quote] = await tx.$queryRaw<{ status: string; number: string; validUntil: Date | null }[]>`
+        SELECT "status", "number", "validUntil" FROM "quotes" WHERE "id" = ${cart.quoteId}::uuid FOR UPDATE`;
+      if (!quote || quote.status === "CONVERTED" || quote.status === "REFUSED") {
+        throw new HttpError(409, "QUOTE_NOT_VALID", `Le devis ${quote?.number ?? ""} a déjà été transformé ou refusé.`);
       }
     }
 
@@ -187,6 +198,7 @@ export async function checkout(auth: AuthContext, cartId: string, rawInput: unkn
 
     await tx.sale.update({ where: { id: sale.id }, data: { costTotal: BigInt(costTotal) } });
     await tx.cart.update({ where: { id: cart.id }, data: { status: "CONVERTED", saleId: sale.id } });
+    if (cart.quoteId) await tx.quote.update({ where: { id: cart.quoteId }, data: { status: "CONVERTED", saleId: sale.id } });
     await writeAudit(
       {
         companyId: auth.companyId,
@@ -213,6 +225,7 @@ export async function checkout(auth: AuthContext, cartId: string, rawInput: unkn
   return getSale(auth, saleId);
 }
 
+
 // ---------------------------------------------------------------------------
 // Consultation
 // ---------------------------------------------------------------------------
@@ -220,38 +233,62 @@ export async function checkout(auth: AuthContext, cartId: string, rawInput: unkn
 const saleInclude = {
   customer: { select: { id: true, name: true, phone: true, address: true, balance: true } },
   seller: { select: { id: true, fullName: true } },
-  cashSession: { select: { id: true, cashRegister: { select: { name: true } } } },
-  items: { orderBy: { id: "asc" }, include: { product: { select: { reference: true, unit: { select: { symbol: true } } } } } },
-  payments: { where: { cancelledAt: null }, orderBy: { createdAt: "asc" } },
+  cashSession: { select: { id: true, status: true, cashRegister: { select: { name: true } } } },
+  items: { orderBy: { id: "asc" }, include: { product: { select: { reference: true, unit: { select: { symbol: true, allowsDecimal: true } } } } } },
+  payments: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
+  returns: { orderBy: { createdAt: "asc" } },
 } satisfies Prisma.SaleInclude;
 
 /** Périmètre « ses propres ventes » : un vendeur ne voit que les siennes. */
 const scopeWhere = (auth: AuthContext): Prisma.SaleWhereInput => (auth.scopes.get("sales.view") === "own" ? { sellerId: auth.userId } : {});
 
+const companyPrintSelect = {
+  name: true,
+  legalName: true,
+  nif: true,
+  rccm: true,
+  address: true,
+  phone: true,
+  email: true,
+  logoUrl: true,
+  invoiceFooter: true,
+  receiptFooter: true,
+  vatEnabled: true,
+} satisfies Prisma.CompanySelect;
+
 export async function getSale(auth: AuthContext, id: string) {
   const sale = await prisma.sale.findFirst({ where: { id, companyId: auth.companyId, ...scopeWhere(auth) }, include: saleInclude });
   if (!sale) throw new HttpError(404, "SALE_NOT_FOUND", "Vente introuvable.");
-  const [methods, company, approver] = await Promise.all([
+  const userIds = [...new Set([sale.discountApprovedById, sale.cancelledById, ...sale.returns.map((r) => r.createdById)].filter((v): v is string => !!v))];
+  const [methods, company, users] = await Promise.all([
     prisma.paymentMethod.findMany({ where: { id: { in: sale.payments.map((p) => p.paymentMethodId) } }, select: { id: true, name: true, kind: true } }),
-    prisma.company.findUniqueOrThrow({
-      where: { id: auth.companyId },
-      select: { name: true, legalName: true, nif: true, rccm: true, address: true, phone: true, email: true, logoUrl: true, invoiceFooter: true, receiptFooter: true, vatEnabled: true },
-    }),
-    sale.discountApprovedById ? prisma.user.findUnique({ where: { id: sale.discountApprovedById }, select: { fullName: true } }) : null,
+    prisma.company.findUniqueOrThrow({ where: { id: auth.companyId }, select: companyPrintSelect }),
+    prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, fullName: true } }),
   ]);
   const methodBy = new Map(methods.map((m) => [m.id, m]));
+  const userBy = new Map(users.map((u) => [u.id, u.fullName]));
+  const returnBy = new Map(sale.returns.map((r) => [r.id, r.number]));
+
   const payments = sale.payments.map((p) => ({
     id: p.id,
     method: methodBy.get(p.paymentMethodId)?.name ?? "—",
     kind: methodBy.get(p.paymentMethodId)?.kind ?? "OTHER",
+    /** sale : encaissé à la vente ; receipt : règlement ultérieur (reçu) ; refund : remboursement d'un avoir. */
+    type: p.saleReturnId ? ("refund" as const) : p.receiptNumber ? ("receipt" as const) : ("sale" as const),
+    receiptNumber: p.receiptNumber,
+    returnNumber: p.saleReturnId ? (returnBy.get(p.saleReturnId) ?? null) : null,
     amount: Number(p.amount),
     tendered: p.amountTendered === null ? null : Number(p.amountTendered),
     change: p.amountTendered === null ? 0 : Number(p.amountTendered) - Number(p.amount),
     reference: p.reference,
+    cancelled: p.cancelledAt !== null,
     createdAt: p.createdAt,
   }));
   const total = Number(sale.total);
+  const returned = Number(sale.returnedAmount);
   const paid = Number(sale.paidAmount);
+  const cancelled = sale.status === "CANCELLED";
+  const activePayments = payments.filter((p) => !p.cancelled);
   return {
     id: sale.id,
     number: sale.number,
@@ -260,7 +297,7 @@ export async function getSale(auth: AuthContext, id: string) {
     statusLabel: SALE_STATUS_LABELS[sale.status as SaleStatus],
     paymentStatus: sale.paymentStatus as PaymentStatus,
     paymentStatusLabel: PAYMENT_STATUS_LABELS[sale.paymentStatus as PaymentStatus],
-    customer: sale.customer && { id: sale.customer.id, name: sale.customer.name, phone: sale.customer.phone, address: sale.customer.address },
+    customer: sale.customer && { id: sale.customer.id, name: sale.customer.name, phone: sale.customer.phone, address: sale.customer.address, balance: Number(sale.customer.balance) },
     seller: sale.seller,
     cashRegister: sale.cashSession?.cashRegister.name ?? null,
     cashSessionId: sale.cashSession?.id ?? null,
@@ -270,7 +307,9 @@ export async function getSale(auth: AuthContext, id: string) {
       reference: i.product?.reference ?? null,
       description: i.description,
       unit: i.product?.unit?.symbol ?? null,
+      allowsDecimal: i.product?.unit ? i.product.unit.allowsDecimal : true,
       quantity: Number(i.quantity),
+      returnedQuantity: Number(i.returnedQuantity),
       unitPrice: Number(i.unitPrice),
       discountAmount: Number(i.discountAmount),
       lineTotal: Number(i.lineTotal),
@@ -281,27 +320,42 @@ export async function getSale(auth: AuthContext, id: string) {
     discountTotal: Number(sale.discountTotal),
     vatTotal: Number(sale.vatTotal),
     total,
+    returnedAmount: returned,
     paidAmount: paid,
-    due: total - paid,
-    change: payments.reduce((s, p) => s + p.change, 0),
+    due: cancelled ? 0 : Math.max(0, total - returned - paid),
+    change: activePayments.filter((p) => p.type === "sale").reduce((s, p) => s + p.change, 0),
     ...(auth.permissions.has("reports.view") && { costTotal: Number(sale.costTotal), margin: total - Number(sale.costTotal) }),
-    discountApprovedBy: approver?.fullName ?? null,
+    discountApprovedBy: sale.discountApprovedById ? (userBy.get(sale.discountApprovedById) ?? null) : null,
     note: sale.note,
     payments,
+    returns: sale.returns.map((r) => ({
+      id: r.id,
+      number: r.number,
+      createdAt: r.createdAt,
+      reason: r.reason,
+      total: Number(r.creditAmount + r.refundAmount),
+      creditAmount: Number(r.creditAmount),
+      refundAmount: Number(r.refundAmount),
+      createdBy: userBy.get(r.createdById) ?? "—",
+    })),
+    cancellation: cancelled ? { at: sale.cancelledAt, by: sale.cancelledById ? (userBy.get(sale.cancelledById) ?? "—") : "—", reason: sale.cancelReason } : null,
+    /** Annulation complète possible : vente sans retour, caisse de la vente encore ouverte. */
+    canCancel: sale.status === "COMPLETED" && sale.cashSession?.status === "OPEN" && activePayments.every((p) => p.type === "sale"),
+    /** Retour possible : il reste des articles non retournés. */
+    canReturn: !cancelled && sale.items.some((i) => Number(i.quantity) > Number(i.returnedQuantity)),
     company,
   };
 }
 export type SaleDto = Awaited<ReturnType<typeof getSale>>;
 
-export async function listSales(auth: AuthContext, rawQuery: unknown) {
-  const query = listSalesQuerySchema.parse(rawQuery);
-  const where: Prisma.SaleWhereInput = {
+function listWhere(auth: AuthContext, query: ReturnType<typeof listSalesQuerySchema.parse>): Prisma.SaleWhereInput {
+  return {
     companyId: auth.companyId,
     ...scopeWhere(auth),
     ...(query.sellerId && { sellerId: query.sellerId }),
     ...(query.customerId && { customerId: query.customerId }),
     ...(query.cashSessionId && { cashSessionId: query.cashSessionId }),
-    ...(query.paymentStatus && { paymentStatus: query.paymentStatus }),
+    ...(query.paymentStatus && { paymentStatus: query.paymentStatus, status: { not: "CANCELLED" } }),
     ...((query.from || query.to) && {
       createdAt: {
         ...(query.from && { gte: new Date(`${query.from}T00:00:00.000Z`) }),
@@ -312,34 +366,106 @@ export async function listSales(auth: AuthContext, rawQuery: unknown) {
       OR: [{ number: { contains: query.q, mode: "insensitive" } }, { customer: { name: { contains: query.q, mode: "insensitive" } } }],
     }),
   };
+}
+
+const toListItem = (s: Prisma.SaleGetPayload<{ include: { customer: { select: { id: true; name: true } }; seller: { select: { id: true; fullName: true } }; _count: { select: { items: true } } } }>) => {
+  const total = Number(s.total);
+  const returned = Number(s.returnedAmount);
+  const paid = Number(s.paidAmount);
+  return {
+    id: s.id,
+    number: s.number,
+    createdAt: s.createdAt,
+    status: s.status as SaleStatus,
+    statusLabel: SALE_STATUS_LABELS[s.status as SaleStatus],
+    paymentStatus: s.paymentStatus as PaymentStatus,
+    customer: s.customer,
+    seller: s.seller,
+    itemsCount: s._count.items,
+    total,
+    returnedAmount: returned,
+    paidAmount: paid,
+    due: s.status === "CANCELLED" ? 0 : Math.max(0, total - returned - paid),
+  };
+};
+
+const listInclude = { customer: { select: { id: true, name: true } }, seller: { select: { id: true, fullName: true } }, _count: { select: { items: true } } } as const;
+
+export async function listSales(auth: AuthContext, rawQuery: unknown) {
+  const query = listSalesQuerySchema.parse(rawQuery);
+  const where = listWhere(auth, query);
   const [rows, total, sums] = await Promise.all([
-    prisma.sale.findMany({
+    prisma.sale.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], include: listInclude, ...toSkipTake(query) }),
+    prisma.sale.count({ where }),
+    prisma.sale.aggregate({ where: { AND: [where, { status: { not: "CANCELLED" } }] }, _sum: { total: true, paidAmount: true, returnedAmount: true } }),
+  ]);
+  const sumTotal = Number(sums._sum.total ?? 0);
+  const sumReturned = Number(sums._sum.returnedAmount ?? 0);
+  const sumPaid = Number(sums._sum.paidAmount ?? 0);
+  return {
+    ...toPage(rows.map(toListItem), total, query),
+    /** Ventes non annulées : chiffre d'affaires net des retours, encaissé net, reste dû. */
+    summary: { total: sumTotal - sumReturned, paid: sumPaid, due: sumTotal - sumReturned - sumPaid },
+  };
+}
+
+/** Export CSV pour Excel (mêmes filtres que l'historique). */
+export async function exportSalesCsv(auth: AuthContext, rawQuery: unknown): Promise<string> {
+  const query = listSalesQuerySchema.parse({ ...(rawQuery as object), page: 1, pageSize: 100 });
+  const rows = await prisma.sale.findMany({ where: listWhere(auth, query), orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: listInclude, take: 100_000 });
+  return toCsv([
+    ["Facture", "Date", "Client", "Vendeur", "État", "Paiement", "Articles", "Total (GNF)", "Retourné (GNF)", "Encaissé (GNF)", "Reste dû (GNF)"],
+    ...rows.map(toListItem).map((s) => [
+      s.number,
+      s.createdAt.toISOString().replace("T", " ").slice(0, 16),
+      s.customer?.name ?? "Client comptoir",
+      s.seller.fullName,
+      s.statusLabel,
+      s.status === "CANCELLED" ? "—" : PAYMENT_STATUS_LABELS[s.paymentStatus],
+      s.itemsCount,
+      s.total,
+      s.returnedAmount,
+      s.paidAmount,
+      s.due,
+    ]),
+  ]);
+}
+
+/** Paniers abandonnés, pour contrôle (un vendeur limité à « ses ventes » ne voit que les siens). */
+export async function listAbandonedCarts(auth: AuthContext, rawQuery: unknown) {
+  const query = listAbandonedCartsQuerySchema.parse(rawQuery);
+  const where: Prisma.CartWhereInput = {
+    companyId: auth.companyId,
+    status: "ABANDONED",
+    items: { some: {} },
+    ...(auth.scopes.get("sales.view") === "own" && { userId: auth.userId }),
+    ...((query.from || query.to) && {
+      updatedAt: {
+        ...(query.from && { gte: new Date(`${query.from}T00:00:00.000Z`) }),
+        ...(query.to && { lt: new Date(new Date(`${query.to}T00:00:00.000Z`).getTime() + 86_400_000) }),
+      },
+    }),
+  };
+  const [rows, total] = await Promise.all([
+    prisma.cart.findMany({
       where,
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      include: { customer: { select: { id: true, name: true } }, seller: { select: { id: true, fullName: true } }, _count: { select: { items: true } } },
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      include: { user: { select: { id: true, fullName: true } }, customer: { select: { name: true } }, items: { orderBy: { sortOrder: "asc" }, include: { product: { select: { name: true } } } } },
       ...toSkipTake(query),
     }),
-    prisma.sale.count({ where }),
-    prisma.sale.aggregate({ where: { ...where, status: { not: "CANCELLED" } }, _sum: { total: true, paidAmount: true } }),
+    prisma.cart.count({ where }),
   ]);
-  return {
-    ...toPage(
-      rows.map((s) => ({
-        id: s.id,
-        number: s.number,
-        createdAt: s.createdAt,
-        status: s.status,
-        paymentStatus: s.paymentStatus,
-        customer: s.customer,
-        seller: s.seller,
-        itemsCount: s._count.items,
-        total: Number(s.total),
-        paidAmount: Number(s.paidAmount),
-        due: Number(s.total) - Number(s.paidAmount),
-      })),
-      total,
-      query,
-    ),
-    summary: { total: Number(sums._sum.total ?? 0), paid: Number(sums._sum.paidAmount ?? 0), due: Number(sums._sum.total ?? 0) - Number(sums._sum.paidAmount ?? 0) },
-  };
+  return toPage(
+    rows.map((c) => ({
+      id: c.id,
+      abandonedAt: c.updatedAt,
+      createdAt: c.createdAt,
+      user: c.user,
+      customer: c.customer?.name ?? null,
+      lines: c.items.map((i) => ({ name: i.product?.name ?? "—", quantity: Number(i.quantity), unitPrice: Number(i.unitPrice) })),
+      total: c.items.reduce((s, i) => s + Math.round(Number(i.quantity) * Number(i.unitPrice)), 0),
+    })),
+    total,
+    query,
+  );
 }

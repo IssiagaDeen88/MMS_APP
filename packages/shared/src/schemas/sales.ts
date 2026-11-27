@@ -132,3 +132,72 @@ export const listSalesQuerySchema = paginationSchema.extend({
 export const posProductSearchSchema = z.object({
   q: z.string().trim().min(1).max(100),
 });
+
+// ---------------------------------------------------------------------------
+// Annulations et retours (avoirs)
+// ---------------------------------------------------------------------------
+
+const reasonSchema = z
+  .string()
+  .trim()
+  .min(3, { error: "Indiquez le motif (3 caractères au moins)." })
+  .max(500, { error: "Le motif ne doit pas dépasser 500 caractères." });
+
+export const cancelSaleSchema = z.object({ reason: reasonSchema });
+
+export const saleReturnSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        saleItemId: idSchema,
+        quantity: quantitySchema("La quantité retournée").refine((q) => q > 0, { error: "La quantité retournée doit être supérieure à 0." }),
+        /** false : article abîmé, non remis en stock. */
+        restock: z.boolean().default(true),
+      }),
+    )
+    .min(1, { error: "Choisissez au moins un article retourné." }),
+  reason: reasonSchema,
+  /** Remboursement de ce qui dépasse le reste dû de la vente (sinon : null). */
+  refund: z
+    .object({ paymentMethodId: idSchema, reference: optionalText(100, "La référence") })
+    .nullable()
+    .optional(),
+});
+export type SaleReturnInput = z.input<typeof saleReturnSchema>;
+
+// ---------------------------------------------------------------------------
+// Règlement d'une créance client
+// ---------------------------------------------------------------------------
+
+export const customerPaymentSchema = z.object({
+  amount: amountGnfSchema.refine((a) => a > 0, { error: "Le montant doit être supérieur à 0." }),
+  paymentMethodId: idSchema,
+  /** Espèces : montant remis (monnaie à rendre). */
+  tendered: amountGnfSchema.optional(),
+  reference: optionalText(100, "La référence"),
+  note: optionalText(500, "La note"),
+});
+export type CustomerPaymentInput = z.input<typeof customerPaymentSchema>;
+
+// ---------------------------------------------------------------------------
+// Devis / proforma
+// ---------------------------------------------------------------------------
+
+export const createQuoteSchema = z.object({
+  validityDays: z.number().int().min(1, { error: "1 jour au minimum." }).max(365, { error: "365 jours au maximum." }).default(30),
+  note: optionalText(500, "La note"),
+});
+
+export const QUOTE_FILTERS = ["valid", "expired", "converted", "refused"] as const;
+export const QUOTE_STATE_LABELS = { valid: "Valable", expired: "Expiré", converted: "Transformé en vente", refused: "Refusé" } as const;
+export type QuoteState = keyof typeof QUOTE_STATE_LABELS;
+
+export const listQuotesQuerySchema = paginationSchema.extend({
+  q: z.string().trim().max(100).optional(),
+  state: z.enum(QUOTE_FILTERS).optional(),
+});
+
+export const listAbandonedCartsQuerySchema = paginationSchema.extend({
+  from: dateSchema.optional(),
+  to: dateSchema.optional(),
+});

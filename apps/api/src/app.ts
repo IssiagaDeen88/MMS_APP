@@ -18,7 +18,7 @@ import { productsRouter } from "./modules/products/products.routes.js";
 import { customersRouter } from "./modules/customers/customers.routes.js";
 import { suppliersRouter } from "./modules/suppliers/suppliers.routes.js";
 import { cashRouter } from "./modules/cash/cash.routes.js";
-import { cartsRouter, posRouter, salesRouter } from "./modules/sales/sales.routes.js";
+import { cartsRouter, posRouter, quotesRouter, receiptsRouter, salesRouter } from "./modules/sales/sales.routes.js";
 import { rolesRouter } from "./modules/roles/roles.routes.js";
 import { settingsRouter } from "./modules/settings/settings.routes.js";
 import { usersRouter } from "./modules/users/users.routes.js";
@@ -56,6 +56,8 @@ export function createApp(): Express {
   app.use("/api/carts", cartsRouter);
   app.use("/api/pos", posRouter);
   app.use("/api/sales", salesRouter);
+  app.use("/api/quotes", quotesRouter);
+  app.use("/api/receipts", receiptsRouter);
 
   app.use(notFound);
   app.use(errorHandler);

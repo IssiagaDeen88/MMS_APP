@@ -2,8 +2,11 @@ import { idSchema } from "@micka/shared";
 import { Router, type Request, type Router as ExpressRouter } from "express";
 import type { RequestMeta } from "../../lib/audit.js";
 import { authenticate, getAuth } from "../../middlewares/authenticate.js";
-import { requirePermission } from "../../middlewares/require-permission.js";
+import { requireAnyPermission, requirePermission } from "../../middlewares/require-permission.js";
 import * as carts from "./cart.service.js";
+import * as quotes from "./quotes.service.js";
+import * as receipts from "./receipts.service.js";
+import * as returns from "./returns.service.js";
 import * as sales from "./sales.service.js";
 
 const meta = (req: Request): RequestMeta => ({ ipAddress: req.ip, userAgent: req.get("user-agent") });
@@ -56,6 +59,10 @@ cartsRouter.delete("/:id/items/:itemId", async (req, res) => {
 cartsRouter.post("/:id/discount-approval", async (req, res) => {
   res.json(send(await carts.approveDiscount(getAuth(req), id(req), req.body, meta(req))));
 });
+/** POST /api/carts/:id/quote : le panier devient un devis (puis il est vidé). */
+cartsRouter.post("/:id/quote", async (req, res) => {
+  res.status(201).json(await quotes.createQuoteFromCart(getAuth(req), id(req), req.body, meta(req)));
+});
 /** POST /api/carts/:id/checkout : validation de la vente (paiements, crédit, stock, facture). */
 cartsRouter.post("/:id/checkout", requirePermission("cash.collect"), async (req, res) => {
   res.status(201).json(await sales.checkout(getAuth(req), id(req), req.body, meta(req)));
@@ -76,6 +83,57 @@ salesRouter.use(authenticate(), requirePermission("sales.view"));
 salesRouter.get("/", async (req, res) => {
   res.json(await sales.listSales(getAuth(req), req.query));
 });
+/** GET /api/sales/export : fichier CSV pour Excel (mêmes filtres que la liste). */
+salesRouter.get("/export", requirePermission("sales.export"), async (req, res) => {
+  const csv = await sales.exportSalesCsv(getAuth(req), req.query);
+  res
+    .set({ "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="ventes-${new Date().toISOString().slice(0, 10)}.csv"` })
+    .send(csv);
+});
+/** GET /api/sales/abandoned-carts : paniers abandonnés (contrôle). */
+salesRouter.get("/abandoned-carts", async (req, res) => {
+  res.json(await sales.listAbandonedCarts(getAuth(req), req.query));
+});
+/** GET /api/sales/returns/:id : avoir (affichage, impression). */
+salesRouter.get("/returns/:id", async (req, res) => {
+  res.json(await returns.getReturn(getAuth(req), id(req)));
+});
 salesRouter.get("/:id", async (req, res) => {
   res.json(await sales.getSale(getAuth(req), id(req)));
+});
+/** POST /api/sales/:id/cancel : annulation complète (caisse de la vente encore ouverte). */
+salesRouter.post("/:id/cancel", requirePermission("sales.cancel"), async (req, res) => {
+  await returns.cancelSale(getAuth(req), id(req), req.body, meta(req));
+  res.json(await sales.getSale(getAuth(req), id(req)));
+});
+/** POST /api/sales/:id/returns : retour d'articles (avoir), remboursement éventuel. */
+salesRouter.post("/:id/returns", requirePermission("sales.cancel"), async (req, res) => {
+  res.status(201).json(await returns.createReturn(getAuth(req), id(req), req.body, meta(req)));
+});
+
+// ---------------------------------------------------------------------------
+// Devis (/api/quotes) et reçus de règlement (/api/receipts)
+// ---------------------------------------------------------------------------
+
+export const quotesRouter: ExpressRouter = Router();
+quotesRouter.use(authenticate(), requireAnyPermission("sales.view", "sales.create"));
+quotesRouter.get("/", async (req, res) => {
+  res.json(await quotes.listQuotes(getAuth(req), req.query));
+});
+quotesRouter.get("/:id", async (req, res) => {
+  res.json(await quotes.getQuote(getAuth(req), id(req)));
+});
+/** POST /api/quotes/:id/convert : rechargé dans un nouveau panier en cours, aux prix du devis. */
+quotesRouter.post("/:id/convert", requirePermission("sales.create"), async (req, res) => {
+  res.json(send(await quotes.convertQuote(getAuth(req), id(req), meta(req))));
+});
+quotesRouter.post("/:id/refuse", requirePermission("sales.create"), async (req, res) => {
+  res.json(await quotes.refuseQuote(getAuth(req), id(req), meta(req)));
+});
+
+export const receiptsRouter: ExpressRouter = Router();
+receiptsRouter.use(authenticate(), requireAnyPermission("customers.view", "sales.view"));
+/** GET /api/receipts/:paymentId : reçu d'un règlement (retrouvé par l'une de ses lignes). */
+receiptsRouter.get("/:id", async (req, res) => {
+  res.json(await receipts.getReceipt(getAuth(req), id(req)));
 });

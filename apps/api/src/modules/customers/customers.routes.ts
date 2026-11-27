@@ -4,6 +4,7 @@ import type { RequestMeta } from "../../lib/audit.js";
 import { authenticate, getAuth } from "../../middlewares/authenticate.js";
 import { requirePermission } from "../../middlewares/require-permission.js";
 import * as partnerImport from "../partners/partners-import.service.js";
+import * as receipts from "../sales/receipts.service.js";
 import * as service from "./customers.service.js";
 
 /** Clients : fiches, registre des soldes, export et import CSV. */
@@ -57,6 +58,11 @@ customersRouter.get("/:id/balance-entries", requirePermission("customers.view"),
 
 customersRouter.patch("/:id", requirePermission("customers.update"), async (req, res) => {
   res.json(await service.updateCustomer(getAuth(req), id(req), req.body, meta(req)));
+});
+
+/** POST /api/customers/:id/payments : règlement d'une créance (reçu REC-…, factures les plus anciennes d'abord). */
+customersRouter.post("/:id/payments", requirePermission("cash.collect"), async (req, res) => {
+  res.status(201).json(await receipts.recordCustomerPayment(getAuth(req), id(req), req.body, meta(req)));
 });
 
 /** Archivage (refusé tant que le solde n'est pas nul) et restauration. */
