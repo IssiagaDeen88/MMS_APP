@@ -111,6 +111,8 @@ enum DocumentType {
   GOODS_RECEIPT
   SERVICE_ORDER
   EXPENSE
+  /// Compteur interne des références produit (ART-000001…), absent de l'écran de numérotation.
+  PRODUCT
 }
 
 /// Logo de l'entreprise (image stockée en base : sauvegardée avec le reste des données).
@@ -379,6 +381,17 @@ enum StockMovementType {
   INVENTORY_ADJUSTMENT
   MANUAL_IN
   MANUAL_OUT
+}
+
+/// Image d'un produit (réduite dans le navigateur avant l'envoi, stockée en base).
+model ProductImage {
+  productId String   @id @db.Uuid
+  data      Bytes
+  mimeType  String
+  size      Int
+  updatedAt DateTime @updatedAt
+
+  @@map("product_images")
 }
 
 /// Registre des mouvements de stock : jamais modifié ni supprimé.

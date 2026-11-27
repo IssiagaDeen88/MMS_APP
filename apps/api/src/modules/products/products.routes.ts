@@ -1,0 +1,82 @@
+import { idSchema } from "@micka/shared";
+import express, { Router, type Request, type Router as ExpressRouter } from "express";
+import type { RequestMeta } from "../../lib/audit.js";
+import { HttpError } from "../../lib/http-error.js";
+import { authenticate, getAuth } from "../../middlewares/authenticate.js";
+import { requirePermission } from "../../middlewares/require-permission.js";
+import * as products from "./products.service.js";
+
+export const productsRouter: ExpressRouter = Router();
+
+const meta = (req: Request): RequestMeta => ({ ipAddress: req.ip, userAgent: req.get("user-agent") });
+const productId = (req: Request) => idSchema.parse(req.params.id);
+
+/**
+ * GET /api/products/:id/image : image du produit (publique, comme le logo :
+ * une balise <img> ne peut pas envoyer de jeton). Adresse versionnée → cache long.
+ */
+productsRouter.get("/:id/image", async (req, res) => {
+  const image = await products.getImage(productId(req));
+  if (!image) throw new HttpError(404, "NOT_FOUND", "Aucune image.");
+  res
+    .set({
+      "Content-Type": image.mimeType,
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "Cross-Origin-Resource-Policy": "cross-origin",
+    })
+    .send(Buffer.from(image.data));
+});
+
+productsRouter.use(authenticate());
+
+/** GET /api/products : liste (recherche, catégorie, état, alertes de stock). */
+productsRouter.get("/", requirePermission("products.view"), async (req, res) => {
+  res.json(await products.listProducts(getAuth(req), req.query));
+});
+
+/** GET /api/products/export : fichier CSV pour Excel (mêmes filtres que la liste). */
+productsRouter.get("/export", requirePermission("products.export"), async (req, res) => {
+  const csv = await products.exportProductsCsv(getAuth(req), req.query);
+  const date = new Date().toISOString().slice(0, 10);
+  res
+    .set({ "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="produits-${date}.csv"` })
+    .send(csv);
+});
+
+/** POST /api/products : création (stock initial facultatif). */
+productsRouter.post("/", requirePermission("products.create"), async (req, res) => {
+  res.status(201).json(await products.createProduct(getAuth(req), req.body, meta(req)));
+});
+
+/** GET /api/products/:id */
+productsRouter.get("/:id", requirePermission("products.view"), async (req, res) => {
+  res.json(await products.getProduct(getAuth(req), productId(req)));
+});
+
+/** PATCH /api/products/:id */
+productsRouter.patch("/:id", requirePermission("products.update"), async (req, res) => {
+  res.json(await products.updateProduct(getAuth(req), productId(req), req.body, meta(req)));
+});
+
+/** POST /api/products/:id/archive et /restore */
+productsRouter.post("/:id/archive", requirePermission("products.delete"), async (req, res) => {
+  res.json(await products.setArchived(getAuth(req), productId(req), true, meta(req)));
+});
+productsRouter.post("/:id/restore", requirePermission("products.delete"), async (req, res) => {
+  res.json(await products.setArchived(getAuth(req), productId(req), false, meta(req)));
+});
+
+/** PUT /api/products/:id/image : corps = image brute (PNG, JPEG ou WebP, 300 Ko maximum). */
+productsRouter.put(
+  "/:id/image",
+  requirePermission("products.update"),
+  express.raw({ type: () => true, limit: products.IMAGE_MAX_BYTES }),
+  async (req, res) => {
+    res.json(await products.setImage(getAuth(req), productId(req), req.body, meta(req)));
+  },
+);
+
+/** DELETE /api/products/:id/image */
+productsRouter.delete("/:id/image", requirePermission("products.update"), async (req, res) => {
+  res.json(await products.removeImage(getAuth(req), productId(req), meta(req)));
+});

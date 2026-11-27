@@ -9,8 +9,11 @@ import { errorHandler } from "./middlewares/error-handler.js";
 import { notFound } from "./middlewares/not-found.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { branchesRouter } from "./modules/branches/branches.routes.js";
+import { categoriesRouter } from "./modules/catalog/categories.routes.js";
+import { unitsRouter } from "./modules/catalog/units.routes.js";
 import { cashRegistersRouter } from "./modules/cash-registers/cash-registers.routes.js";
 import { paymentMethodsRouter } from "./modules/payment-methods/payment-methods.routes.js";
+import { productsRouter } from "./modules/products/products.routes.js";
 import { rolesRouter } from "./modules/roles/roles.routes.js";
 import { settingsRouter } from "./modules/settings/settings.routes.js";
 import { usersRouter } from "./modules/users/users.routes.js";
@@ -37,6 +40,9 @@ export function createApp(): Express {
   app.use("/api/settings", settingsRouter);
   app.use("/api/payment-methods", paymentMethodsRouter);
   app.use("/api/cash-registers", cashRegistersRouter);
+  app.use("/api/categories", categoriesRouter);
+  app.use("/api/units", unitsRouter);
+  app.use("/api/products", productsRouter);
 
   app.use(notFound);
   app.use(errorHandler);
