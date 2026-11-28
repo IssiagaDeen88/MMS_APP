@@ -13,8 +13,8 @@ import { paymentStatusOf } from "./returns.service.js";
  * Règlement d'une créance client (section 4.7) : « une vente à crédit n'est pas un encaissement ;
  * son règlement est rattaché à un mode de paiement ».
  * - Encaissé dans la session de caisse ouverte de l'utilisateur.
- * - Affecté automatiquement aux factures impayées LES PLUS ANCIENNES (elles passent à « Payée ») ;
- *   le surplus éventuel couvre le solde de départ du client.
+ * - Affecté automatiquement aux factures impayées et aux prestations livrées à crédit LES PLUS ANCIENNES
+ *   (elles passent à « Payée ») ; le surplus éventuel couvre le solde de départ du client.
  * - Reçu numéroté REC-… ; toutes les lignes de paiement d'un règlement partagent ce numéro.
  */
 
@@ -50,18 +50,41 @@ export async function recordCustomerPayment(auth: AuthContext, customerId: strin
       ORDER BY "createdAt" ASC, "id" ASC
       FOR UPDATE`;
 
+    // Prestations livrées avec un reste dû (passé en créance), verrouillées elles aussi.
+    const services = await tx.$queryRaw<{ id: string; number: string; total: bigint; paidAmount: bigint; deliveredAt: Date }[]>`
+      SELECT "id", "number", "total", "paidAmount", "deliveredAt" FROM "service_orders"
+      WHERE "companyId" = ${auth.companyId}::uuid AND "customerId" = ${customerId}::uuid AND "status" = 'DELIVERED'
+        AND "total" - "paidAmount" > 0
+      ORDER BY "deliveredAt" ASC, "id" ASC
+      FOR UPDATE`;
+    const saleDates = new Map(
+      unpaid.length ? (await tx.sale.findMany({ where: { id: { in: unpaid.map((u) => u.id) } }, select: { id: true, createdAt: true } })).map((x) => [x.id, x.createdAt.getTime()]) : [],
+    );
+    const debts = [
+      ...unpaid.map((sale) => ({ kind: "sale" as const, sale, at: saleDates.get(sale.id) ?? 0 })),
+      ...services.map((service) => ({ kind: "service" as const, service, at: service.deliveredAt.getTime() })),
+    ].sort((a, b) => a.at - b.at);
+
     let remaining = input.amount;
-    const allocations: { saleId: string | null; number: string | null; amount: number }[] = [];
-    for (const sale of unpaid) {
+    const allocations: { saleId: string | null; serviceOrderId: string | null; number: string | null; amount: number }[] = [];
+    for (const debt of debts) {
       if (remaining <= 0) break;
-      const due = Number(sale.total - sale.returnedAmount - sale.paidAmount);
-      const part = Math.min(due, remaining);
-      allocations.push({ saleId: sale.id, number: sale.number, amount: part });
-      const paid = sale.paidAmount + BigInt(part);
-      await tx.sale.update({ where: { id: sale.id }, data: { paidAmount: paid, paymentStatus: paymentStatusOf(sale.total, sale.returnedAmount, paid) } });
-      remaining -= part;
+      if (debt.kind === "sale") {
+        const sale = debt.sale;
+        const part = Math.min(Number(sale.total - sale.returnedAmount - sale.paidAmount), remaining);
+        allocations.push({ saleId: sale.id, serviceOrderId: null, number: sale.number, amount: part });
+        const paid = sale.paidAmount + BigInt(part);
+        await tx.sale.update({ where: { id: sale.id }, data: { paidAmount: paid, paymentStatus: paymentStatusOf(sale.total, sale.returnedAmount, paid) } });
+        remaining -= part;
+      } else {
+        const service = debt.service;
+        const part = Math.min(Number(service.total - service.paidAmount), remaining);
+        allocations.push({ saleId: null, serviceOrderId: service.id, number: service.number, amount: part });
+        await tx.serviceOrder.update({ where: { id: service.id }, data: { paidAmount: { increment: BigInt(part) } } });
+        remaining -= part;
+      }
     }
-    if (remaining > 0) allocations.push({ saleId: null, number: null, amount: remaining }); // solde de départ
+    if (remaining > 0) allocations.push({ saleId: null, serviceOrderId: null, number: null, amount: remaining }); // solde de départ
 
     let firstId: string | null = null;
     for (const [index, a] of allocations.entries()) {
@@ -76,6 +99,7 @@ export async function recordCustomerPayment(auth: AuthContext, customerId: strin
           reference: input.reference ?? null,
           receiptNumber,
           saleId: a.saleId,
+          serviceOrderId: a.serviceOrderId,
           customerId,
           cashSessionId: session.id,
           receivedById: auth.userId,
@@ -126,7 +150,11 @@ export async function getReceipt(auth: AuthContext, paymentId: string) {
   const lines = await prisma.payment.findMany({
     where: { companyId: auth.companyId, receiptNumber: anchor.receiptNumber },
     orderBy: { id: "asc" },
-    include: { sale: { select: { id: true, number: true, createdAt: true, total: true } }, customer: { select: { id: true, name: true, phone: true, address: true, balance: true } } },
+    include: {
+      sale: { select: { id: true, number: true, createdAt: true, total: true } },
+      serviceOrder: { select: { id: true, number: true, createdAt: true, service: { select: { name: true } } } },
+      customer: { select: { id: true, name: true, phone: true, address: true, balance: true } },
+    },
   });
   const first = lines[0]!;
   const [method, cashier, company, entry] = await Promise.all([
@@ -151,7 +179,16 @@ export async function getReceipt(auth: AuthContext, paymentId: string) {
     amount,
     tendered: first.amountTendered === null ? null : Number(first.amountTendered) + (amount - Number(first.amount)),
     change: first.amountTendered === null ? 0 : Number(first.amountTendered) - Number(first.amount),
-    allocations: lines.map((l) => ({ saleId: l.sale?.id ?? null, number: l.sale?.number ?? null, date: l.sale?.createdAt ?? null, amount: Number(l.amount) })),
+    allocations: lines.map((l) => ({
+      /** sale : facture ; service : prestation ; opening : solde de départ. */
+      kind: l.sale ? ("sale" as const) : l.serviceOrder ? ("service" as const) : ("opening" as const),
+      saleId: l.sale?.id ?? null,
+      serviceOrderId: l.serviceOrder?.id ?? null,
+      number: l.sale?.number ?? l.serviceOrder?.number ?? null,
+      label: l.serviceOrder ? l.serviceOrder.service.name : null,
+      date: l.sale?.createdAt ?? l.serviceOrder?.createdAt ?? null,
+      amount: Number(l.amount),
+    })),
     balanceAfter: entry ? Number(entry.balanceAfter) : null,
     cashier: cashier?.fullName ?? "—",
     company,

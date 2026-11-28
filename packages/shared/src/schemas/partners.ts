@@ -78,6 +78,7 @@ export const listSuppliersQuerySchema = paginationSchema.extend({
 export const BALANCE_ENTRY_TYPES = [
   "OPENING_BALANCE",
   "SALE_CREDIT",
+  "SERVICE_CREDIT",
   "SALE_RETURN",
   "CUSTOMER_PAYMENT",
   "SUPPLIER_INVOICE",
@@ -90,6 +91,7 @@ export type BalanceEntryType = (typeof BALANCE_ENTRY_TYPES)[number];
 export const BALANCE_ENTRY_LABELS: Record<BalanceEntryType, string> = {
   OPENING_BALANCE: "Solde de départ",
   SALE_CREDIT: "Vente à crédit",
+  SERVICE_CREDIT: "Prestation à crédit",
   SALE_RETURN: "Retour de vente",
   CUSTOMER_PAYMENT: "Règlement du client",
   SUPPLIER_INVOICE: "Facture fournisseur",

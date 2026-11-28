@@ -493,6 +493,8 @@ enum BalanceEntryType {
   /// Solde repris à la création (créance ou dette antérieure au logiciel).
   OPENING_BALANCE
   SALE_CREDIT
+  /// Prestation livrée avec un reste dû.
+  SERVICE_CREDIT
   SALE_RETURN
   CUSTOMER_PAYMENT
   SUPPLIER_INVOICE
@@ -797,6 +799,7 @@ model Payment {
 
   @@index([companyId, paymentMethodId, createdAt])
   @@index([companyId, receiptNumber])
+  @@index([serviceOrderId])
   @@map("payments")
 }
 
@@ -1080,25 +1083,31 @@ enum ServiceOrderStatus {
 
 /// Prestation demandée par un client et suivie jusqu'à sa livraison.
 model ServiceOrder {
-  id           String             @id @default(uuid(7)) @db.Uuid
-  companyId    String             @db.Uuid
-  branchId     String             @db.Uuid
-  number       String
-  serviceId    String             @db.Uuid
-  customerId   String?            @db.Uuid
-  assignedToId String?            @db.Uuid
+  id            String             @id @default(uuid(7)) @db.Uuid
+  companyId     String             @db.Uuid
+  branchId      String             @db.Uuid
+  number        String
+  serviceId     String             @db.Uuid
+  customerId    String?            @db.Uuid
+  assignedToId  String?            @db.Uuid
   /// Ligne de vente si la prestation a été facturée via le panier.
-  saleItemId   String?            @unique @db.Uuid
-  description  String?
-  price        BigInt
-  discount     BigInt             @default(0)
-  total        BigInt
-  paidAmount   BigInt             @default(0)
-  status       ServiceOrderStatus @default(PENDING)
-  dueAt        DateTime?
-  createdById  String             @db.Uuid
-  createdAt    DateTime           @default(now())
-  updatedAt    DateTime           @updatedAt
+  saleItemId    String?            @unique @db.Uuid
+  description   String?
+  price         BigInt
+  discount      BigInt             @default(0)
+  total         BigInt
+  paidAmount    BigInt             @default(0)
+  status        ServiceOrderStatus @default(PENDING)
+  dueAt         DateTime?
+  deliveredAt   DateTime?
+  /// Reste dû à la livraison, passé en créance du client.
+  creditAmount  BigInt             @default(0)
+  cancelledAt   DateTime?
+  cancelledById String?            @db.Uuid
+  cancelReason  String?
+  createdById   String             @db.Uuid
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
 
   service       Service                     @relation(fields: [serviceId], references: [id])
   customer      Customer?                   @relation(fields: [customerId], references: [id])
@@ -1109,6 +1118,8 @@ model ServiceOrder {
 
   @@unique([companyId, number])
   @@index([assignedToId, status])
+  @@index([companyId, status, createdAt])
+  @@index([customerId, createdAt])
   @@map("service_orders")
 }
 
@@ -1123,6 +1134,7 @@ model ServiceOrderStatusHistory {
 
   serviceOrder ServiceOrder @relation(fields: [serviceOrderId], references: [id], onDelete: Cascade)
 
+  @@index([serviceOrderId, changedAt])
   @@map("service_order_status_history")
 }
 
