@@ -19,11 +19,11 @@ async function errorFrom(res: Response, fallback: string): Promise<Error> {
   }
 }
 
-export async function uploadBinary<T>(path: string, body: Blob, fallbackError: string): Promise<T> {
+export async function uploadBinary<T>(path: string, body: Blob, fallbackError: string, headers: Record<string, string> = {}): Promise<T> {
   const res = await withAuth((token) =>
     fetch(`/api${path}`, {
       method: "PUT",
-      headers: { "Content-Type": body.type || "application/octet-stream", ...(token && { Authorization: `Bearer ${token}` }) },
+      headers: { "Content-Type": body.type || "application/octet-stream", ...headers, ...(token && { Authorization: `Bearer ${token}` }) },
       body,
       credentials: "include",
     }),
@@ -47,6 +47,27 @@ export async function downloadFile(path: string, fallbackName: string): Promise<
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * Ouvre un fichier protégé (ex. justificatif) dans un nouvel onglet. L'onglet est ouvert tout de
+ * suite (sinon le navigateur le bloque), puis rempli quand le fichier est arrivé.
+ */
+export async function openFile(path: string): Promise<void> {
+  const tab = window.open("", "_blank");
+  try {
+    const res = await withAuth((token) =>
+      fetch(`/api${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: "include" }),
+    );
+    if (!res.ok) throw await errorFrom(res, "Ouverture du fichier impossible.");
+    const url = URL.createObjectURL(await res.blob());
+    if (tab) tab.location.href = url;
+    else window.location.href = url;
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  } catch (err) {
+    tab?.close();
+    throw err;
+  }
 }
 
 /**

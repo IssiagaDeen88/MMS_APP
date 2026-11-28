@@ -29,9 +29,10 @@ const partners = () => import("@/features/partners/module");
 const sales = () => import("@/features/sales/module");
 const purchases = () => import("@/features/purchases/module");
 const services = () => import("@/features/services/module");
+const finance = () => import("@/features/finance/module");
 
 /** Rubriques déjà développées : elles ont leurs propres routes ci-dessous. */
-const DEVELOPED = new Set(["/utilisateurs", "/parametres", "/produits", "/clients", "/fournisseurs", "/ventes", "/achats", "/services"]);
+const DEVELOPED = new Set(["/utilisateurs", "/parametres", "/produits", "/clients", "/fournisseurs", "/ventes", "/achats", "/services", "/finances"]);
 
 export const router = createBrowserRouter([
   {
@@ -146,6 +147,19 @@ export const router = createBrowserRouter([
             ],
           },
           { path: "/services/prestations/:id", element: <RequireModule modules={["services"]}>{lazyPage(services, (m) => m.ServiceOrderDetailPage)}</RequireModule> },
+
+          // Finances & trésorerie
+          {
+            path: "/finances",
+            element: <RequireModule modules={["finance"]}>{lazyPage(finance, (m) => m.FinanceSection)}</RequireModule>,
+            children: [
+              { index: true, element: lazyPage(finance, (m) => m.FinanceIndex) },
+              { path: "journal", element: lazyPage(finance, (m) => m.JournalPage) },
+              { path: "depenses", element: lazyPage(finance, (m) => m.ExpensesPage) },
+              { path: "transferts", element: lazyPage(finance, (m) => m.TransfersPage) },
+              { path: "categories", element: lazyPage(finance, (m) => m.ExpenseCategoriesPage) },
+            ],
+          },
 
           // Clients & fournisseurs
           { path: "/clients", element: <RequireModule modules={["customers"]}>{lazyPage(partners, (m) => m.CustomersListPage)}</RequireModule> },

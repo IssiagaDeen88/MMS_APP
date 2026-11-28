@@ -128,6 +128,8 @@ export function SessionDetailPage() {
   }
   const s = session.data;
   const counted = s.status !== "OPEN";
+  const hasOut = s.methods.some((m) => m.paidOut);
+  const hasTransfers = s.methods.some((m) => m.transfers);
 
   return (
     <div className="space-y-5">
@@ -179,6 +181,8 @@ export function SessionDetailPage() {
               <TableHead>Mode de paiement</TableHead>
               <TableHead className="text-right">Fond</TableHead>
               <TableHead className="text-right">Encaissé</TableHead>
+              {hasOut && <TableHead className="text-right">Sorties</TableHead>}
+              {hasTransfers && <TableHead className="text-right">Transferts</TableHead>}
               <TableHead className="text-right">Attendu</TableHead>
               <TableHead className="text-right">Constaté</TableHead>
               <TableHead className="text-right">Écart</TableHead>
@@ -190,6 +194,8 @@ export function SessionDetailPage() {
                 <TableCell className="font-medium">{m.name}</TableCell>
                 <TableCell className="text-right text-muted-foreground">{m.openingFloat ? formatGnf(m.openingFloat) : "—"}</TableCell>
                 <TableCell className="text-right">{formatGnf(m.received)}</TableCell>
+                {hasOut && <TableCell className="text-right text-muted-foreground">{m.paidOut ? `− ${formatGnf(m.paidOut)}` : "—"}</TableCell>}
+                {hasTransfers && <TableCell className="text-right text-muted-foreground">{m.transfers ? signed(m.transfers) : "—"}</TableCell>}
                 <TableCell className="text-right">{formatGnf(m.expected)}</TableCell>
                 <TableCell className="text-right">{m.declared === null ? "—" : formatGnf(m.declared)}</TableCell>
                 <TableCell className={cn("text-right", m.difference ? "font-medium text-destructive" : "text-muted-foreground")}>

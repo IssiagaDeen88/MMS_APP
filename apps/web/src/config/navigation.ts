@@ -33,7 +33,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Services", path: "/services", icon: Wrench, modules: ["services"] },
   { label: "Clients", path: "/clients", icon: Users, modules: ["customers"] },
   { label: "Fournisseurs", path: "/fournisseurs", icon: Truck, modules: ["suppliers"] },
-  { label: "Finances", path: "/finances", icon: Wallet, modules: ["cash", "finance"] },
+  { label: "Finances", path: "/finances", icon: Wallet, modules: ["finance"] },
   { label: "Rapports", path: "/rapports", icon: BarChart3, modules: ["reports"] },
   { label: "Utilisateurs & permissions", path: "/utilisateurs", icon: ShieldCheck, modules: ["users", "roles"] },
   { label: "Paramètres", path: "/parametres", icon: Cog, modules: ["settings"] },

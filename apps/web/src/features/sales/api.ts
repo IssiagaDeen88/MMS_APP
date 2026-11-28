@@ -16,6 +16,10 @@ export interface SessionMethod {
   received: number;
   paymentsCount: number;
   openingFloat: number;
+  /** Sorties pendant la session : règlements fournisseurs et dépenses payées. */
+  paidOut: number;
+  /** Transferts entre modes : reçus − envoyés. */
+  transfers: number;
   expected: number;
   declared: number | null;
   difference: number | null;
@@ -40,6 +44,7 @@ export interface CashSession {
   salesTotal: number;
   creditTotal: number;
   receivedTotal: number;
+  paidOutTotal: number;
   expectedTotal: number;
   differenceTotal: number | null;
 }

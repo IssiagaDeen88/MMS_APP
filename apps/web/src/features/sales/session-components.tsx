@@ -201,7 +201,15 @@ export function CloseSessionDialog({ session, onClose }: { session: CashSession;
                 <p className="font-medium">{l.name}</p>
                 <p className="text-xs text-muted-foreground">
                   Attendu {formatGnf(l.expected)}
-                  {l.openingFloat > 0 && ` (fond ${formatGnf(l.openingFloat)} + encaissé ${formatGnf(l.received)})`}
+                  {(l.openingFloat > 0 || l.paidOut > 0 || l.transfers !== 0) &&
+                    ` (${[
+                      l.openingFloat > 0 && `fond ${formatGnf(l.openingFloat)}`,
+                      `encaissé ${formatGnf(l.received)}`,
+                      l.paidOut > 0 && `sorti ${formatGnf(l.paidOut)}`,
+                      l.transfers !== 0 && `transferts ${l.transfers > 0 ? "+" : "−"} ${formatGnf(Math.abs(l.transfers))}`,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")})`}
                 </p>
               </div>
               <GnfInput
