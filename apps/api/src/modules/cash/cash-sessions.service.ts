@@ -51,8 +51,10 @@ export interface SessionMethodLine {
   /** Montants encaissés pendant la session dans ce mode. */
   received: number;
   paymentsCount: number;
-  /** Montants sortis de la caisse pendant la session dans ce mode (règlements fournisseurs). */
+  /** Montants sortis de la caisse pendant la session dans ce mode (règlements fournisseurs, dépenses). */
   paidOut: number;
+  /** Transferts entre modes pendant la session : reçu − envoyé (ex. retrait Orange Money → espèces). */
+  transfers: number;
   /** Fond de caisse (premier mode « espèces » seulement). */
   openingFloat: number;
   /** Montant qui devrait se trouver dans ce mode à la clôture. */
@@ -61,7 +63,7 @@ export interface SessionMethodLine {
   difference: number | null;
 }
 
-/** Attendu par mode : fond de caisse (espèces) + encaissements − sorties (règlements fournisseurs) de la session. */
+/** Attendu par mode : fond de caisse (espèces) + encaissements − sorties (fournisseurs, dépenses) ± transferts de la session. */
 export async function sessionTotals(db: Db, companyId: string, session: { id: string; openingFloat: bigint }) {
   // L'une après l'autre : appelée aussi dans une transaction (une requête à la fois par connexion).
   const methods = await db.paymentMethod.findMany({ where: { companyId }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
@@ -76,19 +78,31 @@ export async function sessionTotals(db: Db, companyId: string, session: { id: st
     where: { cashSessionId: session.id, cancelledAt: null },
     _sum: { amount: true },
   });
+  const expenses = await db.expense.groupBy({
+    by: ["paymentMethodId"],
+    where: { cashSessionId: session.id, status: "APPROVED", cancelledAt: null },
+    _sum: { amount: true },
+  });
+  const transfersOut = await db.fundTransfer.groupBy({ by: ["fromPaymentMethodId"], where: { cashSessionId: session.id, cancelledAt: null }, _sum: { amount: true } });
+  const transfersIn = await db.fundTransfer.groupBy({ by: ["toPaymentMethodId"], where: { cashSessionId: session.id, cancelledAt: null }, _sum: { amount: true } });
   const sales = await db.sale.aggregate({ where: { cashSessionId: session.id, status: { not: "CANCELLED" } }, _sum: { total: true, paidAmount: true }, _count: true });
   const counts = await db.cashSessionCount.findMany({ where: { cashSessionId: session.id } });
   const receivedBy = new Map(received.map((r) => [r.paymentMethodId, r]));
   const paidOutBy = new Map(paidOut.map((r) => [r.paymentMethodId, Number(r._sum.amount ?? 0)]));
+  for (const e of expenses) paidOutBy.set(e.paymentMethodId, (paidOutBy.get(e.paymentMethodId) ?? 0) + Number(e._sum.amount ?? 0));
+  const transfersBy = new Map<string, number>();
+  for (const t of transfersIn) transfersBy.set(t.toPaymentMethodId, (transfersBy.get(t.toPaymentMethodId) ?? 0) + Number(t._sum.amount ?? 0));
+  for (const t of transfersOut) transfersBy.set(t.fromPaymentMethodId, (transfersBy.get(t.fromPaymentMethodId) ?? 0) - Number(t._sum.amount ?? 0));
   const countBy = new Map(counts.map((c) => [c.paymentMethodId, c]));
   const firstCash = methods.find((m) => m.kind === "CASH" && m.isActive) ?? methods.find((m) => m.kind === "CASH");
 
   const lines: SessionMethodLine[] = methods
     // Modes actifs, et modes désactivés depuis mais utilisés pendant la session.
-    .filter((m) => m.isActive || receivedBy.has(m.id) || paidOutBy.has(m.id) || countBy.has(m.id))
+    .filter((m) => m.isActive || receivedBy.has(m.id) || paidOutBy.has(m.id) || transfersBy.has(m.id) || countBy.has(m.id))
     .map((m) => {
       const got = Number(receivedBy.get(m.id)?._sum.amount ?? 0);
       const out = paidOutBy.get(m.id) ?? 0;
+      const moved = transfersBy.get(m.id) ?? 0;
       const float = m.id === firstCash?.id ? Number(session.openingFloat) : 0;
       const count = countBy.get(m.id);
       return {
@@ -100,8 +114,9 @@ export async function sessionTotals(db: Db, companyId: string, session: { id: st
         received: got,
         paymentsCount: receivedBy.get(m.id)?._count ?? 0,
         paidOut: out,
+        transfers: moved,
         openingFloat: float,
-        expected: count ? Number(count.expectedAmount) : got + float - out,
+        expected: count ? Number(count.expectedAmount) : got + float - out + moved,
         declared: count ? Number(count.declaredAmount) : null,
         difference: count ? Number(count.difference) : null,
       };

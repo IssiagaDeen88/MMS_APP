@@ -1218,6 +1218,8 @@ enum MoneyMovementType {
   TRANSFER_IN
   TRANSFER_OUT
   OPENING_FLOAT
+  /// Solde de départ d'un mode (argent présent avant le logiciel).
+  OPENING_BALANCE
   ADJUSTMENT
 }
 
@@ -1246,16 +1248,25 @@ model MoneyMovement {
 
 /// Transfert d'un mode de paiement vers un autre (ex. Orange Money → Espèces).
 model FundTransfer {
-  id                  String   @id @default(uuid(7)) @db.Uuid
-  companyId           String   @db.Uuid
-  branchId            String   @db.Uuid
-  fromPaymentMethodId String   @db.Uuid
-  toPaymentMethodId   String   @db.Uuid
+  id                  String    @id @default(uuid(7)) @db.Uuid
+  companyId           String    @db.Uuid
+  branchId            String    @db.Uuid
+  fromPaymentMethodId String    @db.Uuid
+  toPaymentMethodId   String    @db.Uuid
   amount              BigInt
+  /// Référence de l'opération (ex. n° de retrait Orange Money).
+  reference           String?
   note                String?
-  createdById         String   @db.Uuid
-  createdAt           DateTime @default(now())
+  /// Fait depuis une caisse ouverte : modifie l'attendu de la session pour les 2 modes.
+  cashSessionId       String?   @db.Uuid
+  createdById         String    @db.Uuid
+  createdAt           DateTime  @default(now())
+  cancelledAt         DateTime?
+  cancelledById       String?   @db.Uuid
+  cancelReason        String?
 
+  @@index([companyId, createdAt])
+  @@index([cashSessionId])
   @@map("fund_transfers")
 }
 
@@ -1292,17 +1303,42 @@ model Expense {
   expenseDate     DateTime
   attachmentUrl   String?
   status          ExpenseStatus @default(APPROVED)
+  /// Référence du paiement (ex. n° de transaction Orange Money).
+  reference       String?
   createdById     String        @db.Uuid
+  /// Décision du responsable (validation ou rejet), au-delà du seuil.
   approvedById    String?       @db.Uuid
   approvedAt      DateTime?
   rejectReason    String?
+  /// Moment où l'argent est sorti (validation) : la dépense compte alors dans les soldes.
+  paidAt          DateTime?
+  cancelledAt     DateTime?
+  cancelledById   String?       @db.Uuid
+  cancelReason    String?
   createdAt       DateTime      @default(now())
 
-  category ExpenseCategory @relation(fields: [categoryId], references: [id])
+  category   ExpenseCategory    @relation(fields: [categoryId], references: [id])
+  attachment ExpenseAttachment?
 
   @@unique([companyId, number])
   @@index([companyId, expenseDate])
+  @@index([companyId, status])
+  @@index([cashSessionId])
   @@map("expenses")
+}
+
+/// Justificatif d'une dépense (photo ou PDF), stocké en base.
+model ExpenseAttachment {
+  expenseId String   @id @db.Uuid
+  data      Bytes
+  mimeType  String
+  fileName  String
+  size      Int
+  createdAt DateTime @default(now())
+
+  expense Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+
+  @@map("expense_attachments")
 }
 
 // =============================================================================

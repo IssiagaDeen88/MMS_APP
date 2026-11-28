@@ -16,3 +16,4 @@ export * from "./schemas/partner-import.js";
 export * from "./schemas/sales.js";
 export * from "./schemas/purchases.js";
 export * from "./schemas/services.js";
+export * from "./schemas/finance.js";
