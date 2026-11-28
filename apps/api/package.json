@@ -16,6 +16,7 @@
     "db:studio": "prisma studio",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "admin:create-first": "tsx src/scripts/create-first-admin.ts",
+    "db:seed-demo": "tsx src/scripts/seed-demo.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },

@@ -47,6 +47,17 @@ docs/         Cahier des charges et décisions techniques
 | `pnpm typecheck` | Vérifier les types TypeScript |
 | `pnpm lint` | Vérifier la qualité du code |
 | `pnpm test` | Lancer les tests |
+| `pnpm --filter @micka/api db:deploy` | Appliquer les migrations à la base du `.env` |
+| `pnpm --filter @micka/api db:seed-demo` | Remplir la **base de développement** avec 30 jours de données de démonstration |
+
+### Données de démonstration
+
+La base Neon du fichier `apps/api/.env` est la **base de développement** (décision [0003](docs/decisions/0003-base-de-developpement.md)). La production sera une nouvelle base vide, créée au déploiement.
+
+`db:seed-demo` crée des rôles, des utilisateurs, des caisses, des produits, des clients, des fournisseurs et des services, puis simule 30 jours d'activité : ventes, retours, devis, prestations, achats, dépenses, transferts, clôtures de caisse. Tout passe par l'API, donc le stock, les soldes, la trésorerie et la numérotation sont exacts.
+
+- Comptes : `directeur`, `commercial`, `stock`, `caissier1`, `caissier2`, `technicien` (mot de passe `Micka2026!`).
+- La commande **refuse** de s'exécuter si `NODE_ENV=production` ou si la base contient déjà une vente.
 
 ## Règles de travail
 
