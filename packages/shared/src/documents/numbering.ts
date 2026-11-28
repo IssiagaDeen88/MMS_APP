@@ -12,6 +12,7 @@ export const DOCUMENT_TYPES = [
   "GOODS_RECEIPT",
   "SERVICE_ORDER",
   "EXPENSE",
+  "SUPPLIER_INVOICE",
 ] as const;
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 
@@ -24,6 +25,7 @@ export const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
   GOODS_RECEIPT: "Bon de réception",
   SERVICE_ORDER: "Prestation",
   EXPENSE: "Dépense",
+  SUPPLIER_INVOICE: "Facture fournisseur",
 };
 
 export interface DocumentFormat {
@@ -44,6 +46,7 @@ export const DEFAULT_DOCUMENT_FORMATS: Record<DocumentType, DocumentFormat> = {
   GOODS_RECEIPT: { prefix: "BR", padding: 6, resetYearly: true },
   SERVICE_ORDER: { prefix: "PRE", padding: 6, resetYearly: true },
   EXPENSE: { prefix: "DEP", padding: 6, resetYearly: true },
+  SUPPLIER_INVOICE: { prefix: "FF", padding: 6, resetYearly: true },
 };
 
 /** « FAC-2026-000125 » (ou « FAC-000125 » sans remise à zéro annuelle). */

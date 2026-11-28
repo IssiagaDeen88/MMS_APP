@@ -111,6 +111,7 @@ enum DocumentType {
   GOODS_RECEIPT
   SERVICE_ORDER
   EXPENSE
+  SUPPLIER_INVOICE
   /// Compteur interne des références produit (ART-000001…), absent de l'écran de numérotation.
   PRODUCT
 }
@@ -983,8 +984,10 @@ model SupplierInvoice {
   companyId      String                @db.Uuid
   supplierId     String                @db.Uuid
   goodsReceiptId String?               @db.Uuid
-  /// Numéro de la facture du fournisseur.
-  reference      String
+  /// Numéro automatique (FF-2026-000001), sans trou.
+  number         String
+  /// Numéro porté par la facture papier du fournisseur (facultatif).
+  reference      String?
   invoiceDate    DateTime
   dueDate        DateTime?
   amount         BigInt
@@ -1003,6 +1006,7 @@ model SupplierInvoice {
   goodsReceipt GoodsReceipt?     @relation(fields: [goodsReceiptId], references: [id])
   payments     SupplierPayment[]
 
+  @@unique([companyId, number])
   @@index([companyId, supplierId, invoiceDate])
   @@map("supplier_invoices")
 }

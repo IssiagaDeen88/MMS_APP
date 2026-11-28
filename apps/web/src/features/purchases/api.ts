@@ -105,7 +105,7 @@ export interface GoodsReceipt {
   total: number;
   returnedAmount: number;
   netTotal: number;
-  invoices: { id: string; reference: string; invoiceDate: string; amount: number; due: number; status: SupplierInvoiceStatus; statusLabel: string }[];
+  invoices: { id: string; number: string; reference: string | null; invoiceDate: string; amount: number; due: number; status: SupplierInvoiceStatus; statusLabel: string }[];
   returns: { id: string; createdAt: string; createdBy: string; reason: string; amount: number; items: { product: string; quantity: number; amount: number }[] }[];
   canReturn: boolean;
   canInvoice: boolean;
@@ -138,7 +138,10 @@ export interface SupplierReturnListItem {
 
 export interface SupplierInvoiceListItem {
   id: string;
-  reference: string;
+  /** Numéro automatique (FF-2026-000001). */
+  number: string;
+  /** Numéro porté par la facture papier du fournisseur (facultatif). */
+  reference: string | null;
   invoiceDate: string;
   dueDate: string | null;
   amount: number;
@@ -173,7 +176,7 @@ export interface SupplierPayment {
   reference: string | null;
   note: string | null;
   amount: number;
-  allocations: { invoiceId: string | null; reference: string | null; amount: number }[];
+  allocations: { invoiceId: string | null; number: string | null; reference: string | null; amount: number }[];
   cashSession: { id: string; cashRegister: string; open: boolean } | null;
   createdBy: string;
   cancellation: { at: string; by: string; reason: string | null } | null;

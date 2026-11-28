@@ -147,8 +147,8 @@ export const createSupplierInvoiceSchema = z
     supplierId: idSchema,
     /** Réception facturée (facultatif). */
     goodsReceiptId: idSchema.nullable().optional(),
-    /** Numéro porté par la facture du fournisseur. */
-    reference: z.string().trim().min(1, { error: "Indiquez le numéro de la facture du fournisseur." }).max(100, { error: "100 caractères au maximum." }),
+    /** Numéro porté par la facture papier du fournisseur (facultatif : l'application numérote elle-même, FF-…). */
+    reference: optionalText(100, "Le numéro du fournisseur"),
     invoiceDate: dateSchema,
     dueDate: dateSchema.nullable().optional(),
     amount: amountGnfSchema.refine((a) => a > 0, { error: "Le montant doit être supérieur à 0." }),

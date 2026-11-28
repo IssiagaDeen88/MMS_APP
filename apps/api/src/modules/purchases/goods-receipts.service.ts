@@ -189,7 +189,7 @@ const receiptInclude = {
     orderBy: { id: "asc" },
     include: { product: { select: { id: true, name: true, reference: true, unit: { select: { symbol: true, allowsDecimal: true } } } }, returnItems: { select: { amount: true } } },
   },
-  invoices: { where: { cancelledAt: null }, select: { id: true, reference: true, invoiceDate: true, amount: true, paidAmount: true, returnedAmount: true, status: true } },
+  invoices: { where: { cancelledAt: null }, select: { id: true, number: true, reference: true, invoiceDate: true, amount: true, paidAmount: true, returnedAmount: true, status: true } },
   returns: { orderBy: { createdAt: "asc" }, include: { items: { select: { goodsReceiptItemId: true, quantity: true, amount: true } } } },
 } satisfies Prisma.GoodsReceiptInclude;
 
@@ -232,6 +232,7 @@ export async function getGoodsReceipt(auth: AuthContext, id: string) {
     netTotal: total - returnedAmount,
     invoices: r.invoices.map((inv) => ({
       id: inv.id,
+      number: inv.number,
       reference: inv.reference,
       invoiceDate: inv.invoiceDate,
       amount: Number(inv.amount),

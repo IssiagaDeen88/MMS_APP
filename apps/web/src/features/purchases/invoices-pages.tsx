@@ -121,9 +121,9 @@ export function InvoicesListPage() {
                   <TableRow key={inv.id} className={inv.status === "CANCELLED" ? "opacity-60" : undefined}>
                     <TableCell>
                       <Link to={`/achats/factures/${inv.id}`} className="font-medium text-primary hover:underline">
-                        {inv.reference}
+                        {inv.number}
                       </Link>
-                      {inv.goodsReceipt && <span className="block text-xs text-muted-foreground">{inv.goodsReceipt.number}</span>}
+                      <span className="block text-xs text-muted-foreground">{[inv.reference && `n° fournisseur ${inv.reference}`, inv.goodsReceipt?.number].filter(Boolean).join(" · ")}</span>
                     </TableCell>
                     <TableCell>{inv.supplier.name}</TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">{dateOnly(inv.invoiceDate)}</TableCell>
@@ -143,7 +143,7 @@ export function InvoicesListPage() {
               <Link key={inv.id} to={`/achats/factures/${inv.id}`}>
                 <Card className={cn("mb-3 flex items-center justify-between gap-3 p-3", inv.status === "CANCELLED" && "opacity-60")}>
                   <div className="min-w-0">
-                    <p className="font-medium">{inv.reference}</p>
+                    <p className="font-medium">{inv.number}</p>
                     <p className="truncate text-xs text-muted-foreground">
                       {dateOnly(inv.invoiceDate)} · {inv.supplier.name}
                     </p>
@@ -193,14 +193,14 @@ export function InvoiceDetailPage() {
           </Button>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-bold">Facture {inv.reference}</h1>
+              <h1 className="text-2xl font-bold">Facture {inv.number}</h1>
               <InvoiceStatusBadge status={inv.status} overdue={inv.overdue} />
             </div>
             <p className="text-sm text-muted-foreground">
               <Link to={`/fournisseurs/${inv.supplier.id}`} className="hover:underline">
                 {inv.supplier.name}
               </Link>{" "}
-              · du {dateOnly(inv.invoiceDate)} · saisie par {inv.createdBy}
+              {inv.reference && ` · n° fournisseur ${inv.reference}`} · du {dateOnly(inv.invoiceDate)} · saisie par {inv.createdBy}
             </p>
           </div>
         </div>
@@ -278,17 +278,17 @@ export function InvoiceDetailPage() {
         </Card>
       </div>
 
-      {dialog === "pay" && <SupplierPaymentDialog preset={{ supplier: inv.supplier, invoice: { id: inv.id, reference: inv.reference, due: inv.due } }} onClose={() => setDialog(null)} />}
+      {dialog === "pay" && <SupplierPaymentDialog preset={{ supplier: inv.supplier, invoice: { id: inv.id, number: inv.number, due: inv.due } }} onClose={() => setDialog(null)} />}
       {dialog === "cancel" && (
         <ReasonDialog
-          title={`Annuler la facture ${inv.reference} ?`}
+          title={`Annuler la facture ${inv.number} ?`}
           description={<p>Pour corriger une erreur de saisie : la dette envers {inv.supplier.name} baisse de {formatGnf(inv.amount)}. La facture reste visible, marquée « Annulée ».</p>}
           confirmLabel="Annuler la facture"
           destructive
           placeholder="Ex. facture saisie en double"
           onConfirm={async (reason) => {
             await cancel.mutateAsync({ id: inv.id, reason });
-            toast.success(`Facture ${inv.reference} annulée.`);
+            toast.success(`Facture ${inv.number} annulée.`);
           }}
           onClose={() => setDialog(null)}
         />
@@ -326,20 +326,19 @@ export function InvoiceDialog({
     e.preventDefault();
     setError(null);
     if (!supplier) return setError("Choisissez le fournisseur.");
-    if (!reference.trim()) return setError("Indiquez le numéro de la facture du fournisseur.");
     if (amount === null || amount <= 0) return setError("Indiquez le montant de la facture.");
     if (dueDate && dueDate < invoiceDate) return setError("L'échéance ne peut pas précéder la date de la facture.");
     try {
       const inv = await create.mutateAsync({
         supplierId: supplier.id,
         goodsReceiptId: receiptId || null,
-        reference: reference.trim(),
+        reference: reference.trim() || null,
         invoiceDate,
         dueDate: dueDate || null,
         amount,
         note: note.trim() || null,
       });
-      toast.success(`Facture ${inv.reference} enregistrée : dette de ${supplier.name} mise à jour.`);
+      toast.success(`Facture ${inv.number} enregistrée : dette de ${supplier.name} mise à jour.`);
       onClose();
       navigate(`/achats/factures/${inv.id}`);
     } catch (err) {
@@ -352,7 +351,10 @@ export function InvoiceDialog({
     <Dialog open onOpenChange={(o) => !o && !create.isPending && onClose()}>
       <DialogContent className="max-h-[94vh] overflow-y-auto">
         <DialogTitle>Enregistrer une facture fournisseur</DialogTitle>
-        <DialogDescription>Le montant facturé s'ajoute à la dette envers le fournisseur.</DialogDescription>
+        <DialogDescription>
+          Le numéro de la facture est attribué automatiquement. Le montant facturé s'ajoute à la dette envers le fournisseur.
+          {preset?.receipt && " Tout est pré-rempli d'après la réception : vérifiez le montant, puis enregistrez."}
+        </DialogDescription>
         <form onSubmit={submit} className="space-y-4" noValidate>
           {error && (
             <Alert variant="destructive">
@@ -401,8 +403,8 @@ export function InvoiceDialog({
             )
           )}
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field id="inv-ref" label="N° de la facture du fournisseur">
-              <Input id="inv-ref" value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Ex. F-2026-118" />
+            <Field id="inv-ref" label="N° chez le fournisseur (facultatif)" hint="Celui écrit sur sa facture papier, pour la retrouver.">
+              <Input id="inv-ref" value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Ex. F-2026-118" maxLength={100} />
             </Field>
             <Field id="inv-amount" label="Montant facturé" hint={expected !== undefined && amount !== null && amount !== expected ? `La réception vaut ${formatGnf(expected)}.` : undefined}>
               <GnfInput id="inv-amount" value={amount} onChange={setAmount} />
@@ -440,7 +442,7 @@ export function SupplierPaymentDialog({
   preset,
   onClose,
 }: {
-  preset?: { supplier: { id: string; name: string; balance?: number }; invoice?: { id: string; reference: string; due: number } };
+  preset?: { supplier: { id: string; name: string; balance?: number }; invoice?: { id: string; number: string; due: number } };
   onClose: () => void;
 }) {
   const { pay } = useSupplierPaymentActions();
@@ -504,7 +506,7 @@ export function SupplierPaymentDialog({
           <ul className="space-y-1 text-sm">
             {done.allocations.map((a, i) => (
               <li key={i} className="flex justify-between">
-                <span className="text-muted-foreground">{a.reference ? `Facture ${a.reference}` : "Solde de départ"}</span>
+                <span className="text-muted-foreground">{a.number ? `Facture ${a.number}` : "Solde de départ"}</span>
                 <span>{formatGnf(a.amount)}</span>
               </li>
             ))}
@@ -554,7 +556,7 @@ export function SupplierPaymentDialog({
             </Field>
             {preset?.invoice ? (
               <Field id="pay-invoice" label="Facture réglée">
-                <Input id="pay-invoice" value={`${preset.invoice.reference} (reste ${formatGnf(preset.invoice.due)})`} disabled />
+                <Input id="pay-invoice" value={`${preset.invoice.number} (reste ${formatGnf(preset.invoice.due)})`} disabled />
               </Field>
             ) : (
               supplier &&
@@ -572,7 +574,8 @@ export function SupplierPaymentDialog({
                     <option value="">Les plus anciennes d'abord</option>
                     {unpaid.map((i) => (
                       <option key={i.id} value={i.id}>
-                        {i.reference} · {dateOnly(i.invoiceDate)} · reste {formatGnf(i.due)}
+                        {i.number}
+                        {i.reference ? ` (${i.reference})` : ""} · {dateOnly(i.invoiceDate)} · reste {formatGnf(i.due)}
                       </option>
                     ))}
                   </NativeSelect>

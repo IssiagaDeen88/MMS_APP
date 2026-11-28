@@ -12,6 +12,7 @@ import { recordBalanceEntry } from "../../lib/balances.js";
 import { assertCashAvailable } from "../../lib/cash-out.js";
 import { toCsv } from "../../lib/csv.js";
 import { HttpError } from "../../lib/http-error.js";
+import { nextDocumentNumber } from "../../lib/numbering.js";
 import { uuidv7 } from "../../lib/ids.js";
 import { toPage, toSkipTake } from "../../lib/pagination.js";
 import { prisma } from "../../lib/prisma.js";
@@ -63,27 +64,33 @@ export async function createSupplierInvoice(auth: AuthContext, rawInput: unknown
         WHERE "id" = ${input.goodsReceiptId}::uuid AND "companyId" = ${auth.companyId}::uuid FOR UPDATE`;
       if (!receipt) throw new HttpError(404, "GOODS_RECEIPT_NOT_FOUND", "Réception introuvable.");
       if (receipt.supplierId !== supplier.id) throw new HttpError(400, "SUPPLIER_MISMATCH", "Cette réception vient d'un autre fournisseur.");
-      const already = await tx.supplierInvoice.findFirst({ where: { goodsReceiptId: input.goodsReceiptId, cancelledAt: null }, select: { reference: true } });
-      if (already) throw new HttpError(409, "RECEIPT_INVOICED", `La réception ${receipt.number} est déjà facturée (facture ${already.reference}).`);
+      const already = await tx.supplierInvoice.findFirst({ where: { goodsReceiptId: input.goodsReceiptId, cancelledAt: null }, select: { number: true } });
+      if (already) throw new HttpError(409, "RECEIPT_INVOICED", `La réception ${receipt.number} est déjà facturée (facture ${already.number}).`);
       receiptNumber = receipt.number;
     }
 
-    const duplicate = await tx.supplierInvoice.findFirst({
-      where: { companyId: auth.companyId, supplierId: supplier.id, cancelledAt: null, reference: { equals: input.reference, mode: "insensitive" } },
-      select: { id: true },
-    });
-    if (duplicate) {
-      throw new HttpError(409, "INVOICE_EXISTS", `La facture « ${input.reference} » de « ${supplier.name} » est déjà enregistrée.`, [
-        { champ: "reference", message: "Facture déjà enregistrée." },
-      ]);
+    // Numéro du fournisseur (facultatif) : jamais deux fois la même facture d'un même fournisseur.
+    if (input.reference) {
+      const duplicate = await tx.supplierInvoice.findFirst({
+        where: { companyId: auth.companyId, supplierId: supplier.id, cancelledAt: null, reference: { equals: input.reference, mode: "insensitive" } },
+        select: { number: true },
+      });
+      if (duplicate) {
+        throw new HttpError(409, "INVOICE_EXISTS", `La facture « ${input.reference} » de « ${supplier.name} » est déjà enregistrée (${duplicate.number}).`, [
+          { champ: "reference", message: "Facture déjà enregistrée." },
+        ]);
+      }
     }
+
+    const number = await nextDocumentNumber(tx, auth.companyId, "SUPPLIER_INVOICE");
 
     const invoice = await tx.supplierInvoice.create({
       data: {
         companyId: auth.companyId,
         supplierId: supplier.id,
         goodsReceiptId: input.goodsReceiptId ?? null,
-        reference: input.reference,
+        number,
+        reference: input.reference ?? null,
         invoiceDate: parseDay(input.invoiceDate),
         dueDate: input.dueDate ? parseDay(input.dueDate) : null,
         amount: BigInt(input.amount),
@@ -97,7 +104,7 @@ export async function createSupplierInvoice(auth: AuthContext, rawInput: unknown
       party: { kind: "supplier", id: supplier.id },
       type: "SUPPLIER_INVOICE",
       amount: input.amount,
-      reason: `Facture ${input.reference}${receiptNumber ? ` (${receiptNumber})` : ""}`,
+      reason: `Facture ${number}${input.reference ? ` (n° fournisseur ${input.reference})` : ""}${receiptNumber ? `, réception ${receiptNumber}` : ""}`,
       sourceType: "supplier_invoice",
       sourceId: invoice.id,
       userId: auth.userId,
@@ -109,7 +116,7 @@ export async function createSupplierInvoice(auth: AuthContext, rawInput: unknown
         action: "supplier_invoice.create",
         entityType: "SupplierInvoice",
         entityId: invoice.id,
-        after: { facture: input.reference, fournisseur: supplier.name, montant: input.amount, ...(receiptNumber && { reception: receiptNumber }) },
+        after: { facture: number, ...(input.reference && { numeroFournisseur: input.reference }), fournisseur: supplier.name, montant: input.amount, ...(receiptNumber && { reception: receiptNumber }) },
         meta,
       },
       tx,
@@ -137,7 +144,7 @@ export async function cancelSupplierInvoice(auth: AuthContext, id: string, rawIn
       party: { kind: "supplier", id: invoice.supplierId },
       type: "SUPPLIER_INVOICE",
       amount: -Number(invoice.amount),
-      reason: `Annulation de la facture ${invoice.reference} : ${input.reason}`,
+      reason: `Annulation de la facture ${invoice.number} : ${input.reason}`,
       sourceType: "supplier_invoice.cancel",
       sourceId: invoice.id,
       userId: auth.userId,
@@ -149,7 +156,7 @@ export async function cancelSupplierInvoice(auth: AuthContext, id: string, rawIn
         action: "supplier_invoice.cancel",
         entityType: "SupplierInvoice",
         entityId: id,
-        after: { facture: invoice.reference, fournisseur: invoice.supplier.name, montant: Number(invoice.amount), motif: input.reason },
+        after: { facture: invoice.number, fournisseur: invoice.supplier.name, montant: Number(invoice.amount), motif: input.reason },
         meta,
       },
       tx,
@@ -205,7 +212,8 @@ export type SupplierInvoiceDto = Awaited<ReturnType<typeof getSupplierInvoice>>;
 
 const toInvoiceItem = (inv: {
   id: string;
-  reference: string;
+  number: string;
+  reference: string | null;
   invoiceDate: Date;
   dueDate: Date | null;
   amount: bigint;
@@ -218,6 +226,8 @@ const toInvoiceItem = (inv: {
   const due = inv.cancelledAt ? 0 : Number(inv.amount - inv.returnedAmount - inv.paidAmount);
   return {
     id: inv.id,
+    number: inv.number,
+    /** Numéro porté par la facture papier du fournisseur. */
     reference: inv.reference,
     invoiceDate: inv.invoiceDate,
     dueDate: inv.dueDate,
@@ -243,6 +253,7 @@ function invoiceWhere(auth: AuthContext, query: ReturnType<typeof listSupplierIn
     ...(invoiceDate && { invoiceDate }),
     ...(query.q && {
       OR: [
+        { number: { contains: query.q, mode: "insensitive" } },
         { reference: { contains: query.q, mode: "insensitive" } },
         { goodsReceipt: { number: { contains: query.q, mode: "insensitive" } } },
         { supplier: { name: { contains: query.q, mode: "insensitive" } } },
@@ -282,10 +293,10 @@ export async function exportSupplierInvoicesCsv(auth: AuthContext, rawQuery: unk
   const rows = await prisma.supplierInvoice.findMany({ where: invoiceWhere(auth, query), include: invoiceListInclude, orderBy: [{ invoiceDate: "asc" }, { id: "asc" }], take: 100_000 });
   const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
   return toCsv([
-    ["Facture", "Date", "Échéance", "Fournisseur", "Réception", "État", "Montant (GNF)", "Retours (GNF)", "Payé (GNF)", "Reste dû (GNF)"],
+    ["Facture", "N° fournisseur", "Date", "Échéance", "Fournisseur", "Réception", "État", "Montant (GNF)", "Retours (GNF)", "Payé (GNF)", "Reste dû (GNF)"],
     ...rows.map((inv) => {
       const i = toInvoiceItem(inv);
-      return [i.reference, day(i.invoiceDate), day(i.dueDate), inv.supplier.name, inv.goodsReceipt?.number ?? "", i.statusLabel, i.amount, i.returnedAmount, i.paidAmount, i.due];
+      return [i.number, i.reference ?? "", day(i.invoiceDate), day(i.dueDate), inv.supplier.name, inv.goodsReceipt?.number ?? "", i.statusLabel, i.amount, i.returnedAmount, i.paidAmount, i.due];
     }),
   ]);
 }
@@ -331,23 +342,23 @@ export async function recordSupplierPayment(auth: AuthContext, rawInput: unknown
     }
 
     // Affectation : la facture désignée, sinon les factures non soldées les plus anciennes.
-    const allocations: { invoiceId: string | null; reference: string | null; amount: number }[] = [];
+    const allocations: { invoiceId: string | null; number: string | null; amount: number }[] = [];
     if (input.supplierInvoiceId) {
-      const [inv] = await tx.$queryRaw<{ id: string; supplierId: string; reference: string; amount: bigint; paidAmount: bigint; returnedAmount: bigint; cancelledAt: Date | null }[]>`
-        SELECT "id", "supplierId", "reference", "amount", "paidAmount", "returnedAmount", "cancelledAt" FROM "supplier_invoices"
+      const [inv] = await tx.$queryRaw<{ id: string; supplierId: string; number: string; amount: bigint; paidAmount: bigint; returnedAmount: bigint; cancelledAt: Date | null }[]>`
+        SELECT "id", "supplierId", "number", "amount", "paidAmount", "returnedAmount", "cancelledAt" FROM "supplier_invoices"
         WHERE "id" = ${input.supplierInvoiceId}::uuid AND "companyId" = ${auth.companyId}::uuid FOR UPDATE`;
       if (!inv) throw invoiceNotFound();
       if (inv.supplierId !== input.supplierId) throw new HttpError(400, "SUPPLIER_MISMATCH", "Cette facture est celle d'un autre fournisseur.");
       if (inv.cancelledAt) throw new HttpError(409, "INVOICE_CANCELLED", "Cette facture est annulée.");
       const due = Number(inv.amount - inv.returnedAmount - inv.paidAmount);
-      if (due <= 0) throw new HttpError(409, "INVOICE_PAID", `La facture ${inv.reference} est déjà soldée.`);
-      if (input.amount > due) throw new HttpError(400, "OVERPAYMENT", `Il reste ${formatAmount(due)} à payer sur la facture ${inv.reference}.`, { due });
-      allocations.push({ invoiceId: inv.id, reference: inv.reference, amount: input.amount });
+      if (due <= 0) throw new HttpError(409, "INVOICE_PAID", `La facture ${inv.number} est déjà soldée.`);
+      if (input.amount > due) throw new HttpError(400, "OVERPAYMENT", `Il reste ${formatAmount(due)} à payer sur la facture ${inv.number}.`, { due });
+      allocations.push({ invoiceId: inv.id, number: inv.number, amount: input.amount });
       const paid = inv.paidAmount + BigInt(input.amount);
       await tx.supplierInvoice.update({ where: { id: inv.id }, data: { paidAmount: paid, status: invoiceStatusOf(inv.amount, inv.returnedAmount, paid) } });
     } else {
-      const unpaid = await tx.$queryRaw<{ id: string; reference: string; amount: bigint; paidAmount: bigint; returnedAmount: bigint }[]>`
-        SELECT "id", "reference", "amount", "paidAmount", "returnedAmount" FROM "supplier_invoices"
+      const unpaid = await tx.$queryRaw<{ id: string; number: string; amount: bigint; paidAmount: bigint; returnedAmount: bigint }[]>`
+        SELECT "id", "number", "amount", "paidAmount", "returnedAmount" FROM "supplier_invoices"
         WHERE "companyId" = ${auth.companyId}::uuid AND "supplierId" = ${input.supplierId}::uuid AND "cancelledAt" IS NULL
           AND "amount" - "returnedAmount" - "paidAmount" > 0
         ORDER BY "invoiceDate" ASC, "createdAt" ASC, "id" ASC
@@ -356,12 +367,12 @@ export async function recordSupplierPayment(auth: AuthContext, rawInput: unknown
       for (const inv of unpaid) {
         if (remaining <= 0) break;
         const part = Math.min(Number(inv.amount - inv.returnedAmount - inv.paidAmount), remaining);
-        allocations.push({ invoiceId: inv.id, reference: inv.reference, amount: part });
+        allocations.push({ invoiceId: inv.id, number: inv.number, amount: part });
         const paid = inv.paidAmount + BigInt(part);
         await tx.supplierInvoice.update({ where: { id: inv.id }, data: { paidAmount: paid, status: invoiceStatusOf(inv.amount, inv.returnedAmount, paid) } });
         remaining -= part;
       }
-      if (remaining > 0) allocations.push({ invoiceId: null, reference: null, amount: remaining }); // solde de départ
+      if (remaining > 0) allocations.push({ invoiceId: null, number: null, amount: remaining }); // solde de départ
     }
 
     const group = uuidv7();
@@ -409,7 +420,7 @@ export async function recordSupplierPayment(auth: AuthContext, rawInput: unknown
           mode: method.name,
           ...(input.reference && { reference: input.reference }),
           caisse: session?.cashRegister.name ?? null,
-          factures: allocations.map((a) => ({ facture: a.reference ?? "Solde de départ", montant: a.amount })),
+          factures: allocations.map((a) => ({ facture: a.number ?? "Solde de départ", montant: a.amount })),
           soldeApres: balance - input.amount,
         },
         meta,
@@ -429,7 +440,7 @@ export async function getSupplierPayment(auth: AuthContext, id: string) {
   const lines = await prisma.supplierPayment.findMany({
     where: { companyId: auth.companyId, OR: [{ groupId }, { id: groupId }] },
     orderBy: { id: "asc" },
-    include: { supplier: { select: { id: true, name: true, phone: true, balance: true } }, supplierInvoice: { select: { id: true, reference: true, invoiceDate: true } } },
+    include: { supplier: { select: { id: true, name: true, phone: true, balance: true } }, supplierInvoice: { select: { id: true, number: true, reference: true, invoiceDate: true } } },
   });
   const first = lines[0]!;
   if (ownOnly(auth) && first.createdById !== auth.userId) throw paymentNotFound();
@@ -451,7 +462,7 @@ export async function getSupplierPayment(auth: AuthContext, id: string) {
     reference: first.reference,
     note: first.note,
     amount: lines.reduce((s, l) => s + Number(l.amount), 0),
-    allocations: lines.map((l) => ({ invoiceId: l.supplierInvoice?.id ?? null, reference: l.supplierInvoice?.reference ?? null, amount: Number(l.amount) })),
+    allocations: lines.map((l) => ({ invoiceId: l.supplierInvoice?.id ?? null, number: l.supplierInvoice?.number ?? null, reference: l.supplierInvoice?.reference ?? null, amount: Number(l.amount) })),
     cashSession: session && { id: session.id, cashRegister: session.cashRegister.name, open: session.status === "OPEN" },
     createdBy: names.get(first.createdById) ?? "—",
     cancellation: cancelled ? { at: first.cancelledAt, by: names.get(first.cancelledById ?? "") ?? "—", reason: first.cancelReason } : null,
@@ -524,6 +535,7 @@ export async function listSupplierPayments(auth: AuthContext, rawQuery: unknown)
       OR: [
         { reference: { contains: query.q, mode: "insensitive" } },
         { supplier: { name: { contains: query.q, mode: "insensitive" } } },
+        { supplierInvoice: { number: { contains: query.q, mode: "insensitive" } } },
         { supplierInvoice: { reference: { contains: query.q, mode: "insensitive" } } },
       ],
     }),
@@ -538,7 +550,7 @@ export async function listSupplierPayments(auth: AuthContext, rawQuery: unknown)
   const groups = rows.map((r) => r.id);
   const [totals, refs, methods, names] = await Promise.all([
     prisma.supplierPayment.groupBy({ by: ["groupId"], where: { groupId: { in: groups } }, _sum: { amount: true } }),
-    prisma.supplierPayment.findMany({ where: { groupId: { in: groups }, supplierInvoiceId: { not: null } }, select: { groupId: true, supplierInvoice: { select: { reference: true } } } }),
+    prisma.supplierPayment.findMany({ where: { groupId: { in: groups }, supplierInvoiceId: { not: null } }, select: { groupId: true, supplierInvoice: { select: { number: true } } } }),
     methodNames(rows.map((r) => r.paymentMethodId)),
     userNames(rows.map((r) => r.createdById)),
   ]);
@@ -552,7 +564,7 @@ export async function listSupplierPayments(auth: AuthContext, rawQuery: unknown)
         method: methods.get(r.paymentMethodId) ?? "—",
         reference: r.reference,
         amount: totalBy.get(r.id) ?? Number(r.amount),
-        invoices: refs.filter((x) => x.groupId === r.id).map((x) => x.supplierInvoice!.reference),
+        invoices: refs.filter((x) => x.groupId === r.id).map((x) => x.supplierInvoice!.number),
         inCashSession: r.cashSessionId !== null,
         createdBy: names.get(r.createdById) ?? "—",
         cancelled: r.cancelledAt !== null,

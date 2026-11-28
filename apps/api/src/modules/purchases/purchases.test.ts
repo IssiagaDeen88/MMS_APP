@@ -157,7 +157,8 @@ describe("Factures, retours et règlements", () => {
 
     const inv = await call(admin).post("/api/supplier-invoices").send({ supplierId, goodsReceiptId: receipt.id, reference: "F-2026-118", invoiceDate: "2026-11-01", dueDate: "2026-11-15", amount: 90000 });
     expect(inv.status).toBe(201);
-    expect(inv.body).toMatchObject({ status: "UNPAID", due: 90000, goodsReceipt: { number: receipt.number } });
+    // Numéro automatique (sans trou) ; le numéro du fournisseur est gardé à côté.
+    expect(inv.body).toMatchObject({ number: `FF-${YEAR}-000001`, reference: "F-2026-118", status: "UNPAID", due: 90000, goodsReceipt: { number: receipt.number } });
     expect(await debt()).toBe(90000);
     expect((await call(admin).post("/api/supplier-invoices").send({ supplierId, reference: "f-2026-118", invoiceDate: "2026-11-01", amount: 1000 })).body.error.code).toBe("INVOICE_EXISTS");
     expect((await call(admin).post("/api/supplier-invoices").send({ supplierId, goodsReceiptId: receipt.id, reference: "AUTRE", invoiceDate: "2026-11-01", amount: 1000 })).body.error.code).toBe("RECEIPT_INVOICED");
@@ -175,8 +176,9 @@ describe("Factures, retours et règlements", () => {
     expect(invoice).toMatchObject({ returnedAmount: 18000, due: 72000, status: "UNPAID", canCancel: false, overdue: true });
     expect((await call(admin).get("/api/supplier-returns")).body).toMatchObject({ total: 1, summary: { total: 18000 } });
 
-    // Deuxième facture sans réception ; règlement sans facture désignée → plus ancienne d'abord.
-    const inv2 = (await call(admin).post("/api/supplier-invoices").send({ supplierId, reference: "F-2026-140", invoiceDate: "2026-11-20", amount: 30000 })).body;
+    // Deuxième facture sans réception ni numéro du fournisseur (facultatif) ; règlement sans facture désignée → plus ancienne d'abord.
+    const inv2 = (await call(admin).post("/api/supplier-invoices").send({ supplierId, invoiceDate: "2026-11-20", amount: 30000 })).body;
+    expect(inv2).toMatchObject({ number: `FF-${YEAR}-000002`, reference: null });
     expect(await debt()).toBe(102000);
     expect((await call(admin).post("/api/supplier-payments").send({ supplierId, amount: 200000, paymentMethodId: methods["Virement"], reference: "VIR-1" })).body.error.code).toBe("OVERPAYMENT");
     expect((await call(admin).post("/api/supplier-payments").send({ supplierId, amount: 1000, paymentMethodId: methods["Orange Money"] })).body.error.code).toBe("REFERENCE_REQUIRED");
@@ -187,8 +189,8 @@ describe("Factures, retours et règlements", () => {
     expect(pay.status).toBe(201);
     expect(pay.body).toMatchObject({ amount: 80000, method: "Virement", cashSession: null, canCancel: true });
     expect(pay.body.allocations).toEqual([
-      { invoiceId: inv.body.id, reference: "F-2026-118", amount: 72000 },
-      { invoiceId: inv2.id, reference: "F-2026-140", amount: 8000 },
+      { invoiceId: inv.body.id, number: `FF-${YEAR}-000001`, reference: "F-2026-118", amount: 72000 },
+      { invoiceId: inv2.id, number: `FF-${YEAR}-000002`, reference: null, amount: 8000 },
     ]);
     expect(await debt()).toBe(22000);
     expect((await call(admin).get(`/api/supplier-invoices/${inv.body.id}`)).body).toMatchObject({ status: "PAID", due: 0 });
@@ -200,7 +202,7 @@ describe("Factures, retours et règlements", () => {
     // Liste : un règlement réparti = une ligne.
     const payments = (await call(admin).get("/api/supplier-payments")).body;
     expect(payments).toMatchObject({ total: 1, summary: { total: 80000 } });
-    expect(payments.items[0]).toMatchObject({ amount: 80000, invoices: ["F-2026-118", "F-2026-140"] });
+    expect(payments.items[0]).toMatchObject({ amount: 80000, invoices: [`FF-${YEAR}-000001`, `FF-${YEAR}-000002`] });
 
     // Annulation du règlement : factures et dette rétablies ; la facture redevient annulable ? Non (retour imputé).
     const cancelled = await call(admin).post(`/api/supplier-payments/${pay.body.id}/cancel`).send({ reason: "Virement rejeté" });

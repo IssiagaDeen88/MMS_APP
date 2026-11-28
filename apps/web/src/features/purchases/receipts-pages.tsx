@@ -482,7 +482,8 @@ export function ReceiptDetailPage() {
                 {r.invoices.map((inv) => (
                   <li key={inv.id} className="flex justify-between gap-3">
                     <Link to={`/achats/factures/${inv.id}`} className="font-medium text-primary hover:underline">
-                      {inv.reference}
+                      {inv.number}
+                      {inv.reference && <span className="font-normal text-muted-foreground"> ({inv.reference})</span>}
                       <span className="block text-xs font-normal text-muted-foreground">{dateOnly(inv.invoiceDate)}</span>
                     </Link>
                     <span className="text-right">

@@ -150,7 +150,8 @@ describe("Logo", () => {
 describe("Numérotation", () => {
   it("formats par défaut et prochain numéro de chaque document", async () => {
     const res = await request(app).get("/api/settings/numbering").set("Authorization", admin);
-    expect(res.body).toHaveLength(8);
+    expect(res.body).toHaveLength(9);
+    expect(res.body).toEqual(expect.arrayContaining([expect.objectContaining({ type: "SUPPLIER_INVOICE", label: "Facture fournisseur", nextNumber: `FF-${year}-000001` })]));
     expect(res.body[0]).toMatchObject({ type: "INVOICE", label: "Facture", prefix: "FAC", issued: 0, nextNumber: `FAC-${year}-000001` });
   });
 
