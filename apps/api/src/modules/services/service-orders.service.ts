@@ -12,6 +12,7 @@ import {
 import type { Prisma, ServiceOrderStatus } from "../../generated/prisma/client.js";
 import { writeAudit, type RequestMeta } from "../../lib/audit.js";
 import { recordBalanceEntry } from "../../lib/balances.js";
+import { assertCashAvailable } from "../../lib/cash-out.js";
 import { HttpError } from "../../lib/http-error.js";
 import { nextDocumentNumber } from "../../lib/numbering.js";
 import { toPage, toSkipTake } from "../../lib/pagination.js";
@@ -19,6 +20,7 @@ import { prisma } from "../../lib/prisma.js";
 import { resolveBranchId } from "../../lib/stock.js";
 import type { AuthContext } from "../../types/express.js";
 import { findOpenSession } from "../cash/cash-sessions.service.js";
+import { assertMethodBalance } from "../finance/treasury.service.js";
 import { formatAmount } from "../partners/partners.shared.js";
 import { getReceipt } from "../sales/receipts.service.js";
 
@@ -352,6 +354,9 @@ export async function cancelServiceOrder(auth: AuthContext, id: string, rawInput
       if (!session) throw new HttpError(409, "NO_CASH_SESSION", `${formatAmount(paid)} à rembourser : ouvrez une session de caisse.`);
       const method = await tx.paymentMethod.findFirst({ where: { id: input.refund.paymentMethodId, companyId: auth.companyId, isActive: true } });
       if (!method) throw new HttpError(400, "INVALID_PAYMENT_METHOD", "Mode de remboursement inconnu ou désactivé.");
+      // Jamais plus que le solde du mode, ni plus d'espèces que la caisse n'en contient.
+      await assertMethodBalance(tx, auth.companyId, method, paid);
+      await assertCashAvailable(tx, auth.companyId, session, method, paid);
       refundMethod = method.name;
       const branchId = (await tx.cashRegister.findUniqueOrThrow({ where: { id: session.cashRegister.id }, select: { branchId: true } })).branchId;
       await tx.payment.create({

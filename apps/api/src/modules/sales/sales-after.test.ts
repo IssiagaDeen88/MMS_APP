@@ -156,6 +156,26 @@ describe("Retours (avoirs)", () => {
     expect(detail).toMatchObject({ status: "RETURNED", returnedAmount: 43200, paidAmount: 0, canReturn: false });
     expect(await prisma.auditLog.count({ where: { action: "sale.return" } })).toBe(3);
   });
+
+  it("remboursement : jamais plus que le solde du mode, ni plus d'espèces que la caisse n'en contient", async () => {
+    const c = await cashier("caissier", ["sales.cancel"]);
+    await open(c, registerId, 0);
+    const sale = await sell(c, [["Coca-Cola 33 cl", 2]], [["Orange Money", 12000]]); // aucune espèce encaissée
+    const refundIn = (method: string) =>
+      call(c)
+        .post(`/api/sales/${sale.id}/returns`)
+        .send({ reason: "Client mécontent", items: [{ saleItemId: sale.items[0].id, quantity: 2 }], refund: { paymentMethodId: methods[method], ...(method !== "Espèces" && { reference: "RB-1" }) } });
+
+    // Espèces : solde du mode à 0 → refusé.
+    expect((await refundIn("Espèces")).body.error.code).toBe("INSUFFICIENT_BALANCE");
+    // Solde de départ saisi, mais le tiroir de cette caisse est vide → refusé.
+    await call(admin).post("/api/finance/adjustments").send({ paymentMethodId: methods["Espèces"], type: "opening_balance", direction: "in", amount: 100000, reason: "Coffre" });
+    expect((await refundIn("Espèces")).body.error.code).toBe("INSUFFICIENT_CASH");
+    // Remboursement par le mode encaissé : accepté.
+    const ok = await refundIn("Orange Money");
+    expect(ok.status).toBe(201);
+    expect(ok.body).toMatchObject({ refundAmount: 12000, refunds: [{ method: "Orange Money", amount: 12000 }] });
+  });
 });
 
 describe("Règlement des créances", () => {

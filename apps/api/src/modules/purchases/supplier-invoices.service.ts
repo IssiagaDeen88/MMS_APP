@@ -9,6 +9,7 @@ import {
 import type { Prisma, SupplierInvoiceStatus } from "../../generated/prisma/client.js";
 import { writeAudit, type RequestMeta } from "../../lib/audit.js";
 import { recordBalanceEntry } from "../../lib/balances.js";
+import { assertCashAvailable } from "../../lib/cash-out.js";
 import { toCsv } from "../../lib/csv.js";
 import { HttpError } from "../../lib/http-error.js";
 import { uuidv7 } from "../../lib/ids.js";
@@ -16,7 +17,8 @@ import { toPage, toSkipTake } from "../../lib/pagination.js";
 import { prisma } from "../../lib/prisma.js";
 import { resolveBranchId } from "../../lib/stock.js";
 import type { AuthContext } from "../../types/express.js";
-import { findOpenSession, sessionTotals } from "../cash/cash-sessions.service.js";
+import { findOpenSession } from "../cash/cash-sessions.service.js";
+import { assertMethodBalance } from "../finance/treasury.service.js";
 import { formatAmount } from "../partners/partners.shared.js";
 import { activeSupplier, dayRange, ownOnly, parseDay, TX, userNames } from "./purchases.shared.js";
 
@@ -316,21 +318,13 @@ export async function recordSupplierPayment(auth: AuthContext, rawInput: unknown
     if (!method) throw new HttpError(400, "INVALID_PAYMENT_METHOD", "Mode de paiement inconnu ou désactivé.");
     if (method.requiresReference && !input.reference) throw new HttpError(400, "REFERENCE_REQUIRED", `Indiquez la référence de la transaction ${method.name}.`);
 
-    // Depuis une caisse ouverte : l'argent sort de la caisse, qui doit le contenir (espèces).
+    // Jamais plus que le solde du mode ; depuis une caisse ouverte, l'argent sort de la caisse,
+    // qui doit le contenir (espèces).
+    await assertMethodBalance(tx, auth.companyId, method, input.amount);
     const session = await findOpenSession(tx, auth);
     let branchId: string;
     if (session) {
-      if (method.kind === "CASH") {
-        await tx.$queryRaw`SELECT "id" FROM "cash_sessions" WHERE "id" = ${session.id}::uuid FOR UPDATE`;
-        const totals = await sessionTotals(tx, auth.companyId, { id: session.id, openingFloat: session.openingFloat });
-        const line = totals.methods.find((m) => m.paymentMethodId === method.id);
-        const available = line?.expected ?? 0;
-        if (input.amount > available) {
-          throw new HttpError(409, "INSUFFICIENT_CASH", `La caisse ne contient que ${formatAmount(Math.max(0, available))} en ${method.name} : impossible de régler ${formatAmount(input.amount)}.`, {
-            disponible: available,
-          });
-        }
-      }
+      await assertCashAvailable(tx, auth.companyId, session, method, input.amount);
       branchId = (await tx.cashRegister.findUniqueOrThrow({ where: { id: session.cashRegister.id }, select: { branchId: true } })).branchId;
     } else {
       branchId = await resolveBranchId(tx, auth.companyId, auth.branchId);

@@ -2,11 +2,13 @@ import { cancelSaleSchema, saleReturnSchema } from "@micka/shared";
 import type { PaymentStatus, Prisma } from "../../generated/prisma/client.js";
 import { writeAudit, type RequestMeta } from "../../lib/audit.js";
 import { recordBalanceEntry } from "../../lib/balances.js";
+import { assertCashAvailable } from "../../lib/cash-out.js";
 import { HttpError } from "../../lib/http-error.js";
 import { nextDocumentNumber } from "../../lib/numbering.js";
 import { prisma } from "../../lib/prisma.js";
 import { recordStockMovement } from "../../lib/stock.js";
 import type { AuthContext } from "../../types/express.js";
+import { assertMethodBalance } from "../finance/treasury.service.js";
 import { findOpenSession } from "../cash/cash-sessions.service.js";
 import { formatAmount } from "../partners/partners.shared.js";
 
@@ -165,6 +167,9 @@ export async function createReturn(auth: AuthContext, id: string, rawInput: unkn
       sessionId = session.id;
       const method = await tx.paymentMethod.findFirst({ where: { id: input.refund.paymentMethodId, companyId: auth.companyId, isActive: true } });
       if (!method) throw new HttpError(400, "INVALID_PAYMENT_METHOD", "Mode de remboursement inconnu ou désactivé.");
+      // Jamais plus que le solde du mode, ni plus d'espèces que la caisse n'en contient.
+      await assertMethodBalance(tx, auth.companyId, method, refundAmount);
+      await assertCashAvailable(tx, auth.companyId, session, method, refundAmount);
       refundMethod = { id: method.id, name: method.name };
     }
 

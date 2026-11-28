@@ -51,6 +51,8 @@ const stock = async (name: string) => {
   const row = await prisma.productStock.findFirst({ where: { productId: products[name] } });
   return { quantity: Number(row?.quantity ?? 0), averageCost: Number(row?.averageCost ?? 0) };
 };
+const setOpening = (method: string, amount: number) =>
+  call(admin).post("/api/finance/adjustments").send({ paymentMethodId: methods[method], type: "opening_balance", direction: "in", amount, reason: "Argent présent au démarrage" });
 const debt = async (id = supplierId) => Number((await prisma.supplier.findUniqueOrThrow({ where: { id } })).balance);
 const draft = (items: [string, number, number][]) =>
   call(admin)
@@ -178,6 +180,9 @@ describe("Factures, retours et règlements", () => {
     expect(await debt()).toBe(102000);
     expect((await call(admin).post("/api/supplier-payments").send({ supplierId, amount: 200000, paymentMethodId: methods["Virement"], reference: "VIR-1" })).body.error.code).toBe("OVERPAYMENT");
     expect((await call(admin).post("/api/supplier-payments").send({ supplierId, amount: 1000, paymentMethodId: methods["Orange Money"] })).body.error.code).toBe("REFERENCE_REQUIRED");
+    // Jamais plus que le solde du mode de paiement (Virement vide pour l'instant).
+    expect((await call(admin).post("/api/supplier-payments").send({ supplierId, amount: 80000, paymentMethodId: methods["Virement"], reference: "VIR-1" })).body.error.code).toBe("INSUFFICIENT_BALANCE");
+    await setOpening("Virement", 100000);
     const pay = await call(admin).post("/api/supplier-payments").send({ supplierId, amount: 80000, paymentMethodId: methods["Virement"], reference: "VIR-1" });
     expect(pay.status).toBe(201);
     expect(pay.body).toMatchObject({ amount: 80000, method: "Virement", cashSession: null, canCancel: true });
@@ -222,6 +227,7 @@ describe("Factures, retours et règlements", () => {
 
   it("règlement en espèces depuis la caisse : l'attendu baisse ; pas plus que le contenu de la caisse", async () => {
     const other = (await call(admin).post("/api/suppliers").send({ name: "Transporteur", openingBalance: 50000 })).body.id;
+    await setOpening("Espèces", 100000);
     await call(admin).post("/api/cash/sessions").send({ cashRegisterId: registerId, openingFloat: 30000 });
     const tooMuch = await call(admin).post("/api/supplier-payments").send({ supplierId: other, amount: 40000, paymentMethodId: methods["Espèces"] });
     expect(tooMuch.body.error.code).toBe("INSUFFICIENT_CASH");
