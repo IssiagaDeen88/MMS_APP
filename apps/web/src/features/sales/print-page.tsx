@@ -5,7 +5,7 @@ import { useParams, useSearchParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import { formatPhone } from "@/features/partners/config";
 import { formatDateTime } from "@/lib/format";
-import { useQuote, useReceipt, useSale, useSaleReturn, type CompanyPrint, type QuoteDoc, type ReceiptDoc, type Sale, type SaleReturnDoc } from "./api";
+import { allocationLabel, useQuote, useReceipt, useSale, useSaleReturn, type CompanyPrint, type QuoteDoc, type ReceiptDoc, type Sale, type SaleReturnDoc } from "./api";
 
 const qty = (q: number) => q.toLocaleString("fr-FR", { maximumFractionDigits: 3 });
 const n = (v: number) => formatGnf(v, { withCurrency: false });
@@ -406,7 +406,7 @@ function ReceiptTicket({ doc: d, width }: { doc: ReceiptDoc; width: number }) {
       <p>Caissier : {d.cashier}</p>
       <Rule />
       {d.allocations.map((a, i) => (
-        <Row key={i} label={a.number ? `Facture ${a.number}` : "Solde antérieur"} value={n(a.amount)} />
+        <Row key={i} label={allocationLabel(a)} value={n(a.amount)} />
       ))}
       <Rule />
       <Row label="MONTANT RÉGLÉ" value={formatGnf(d.amount)} bold />
@@ -439,7 +439,7 @@ function ReceiptA4({ doc: d }: { doc: ReceiptDoc }) {
       <table className="mt-4 w-full border-collapse">
         <thead>
           <tr className="border-b-2 border-black text-left">
-            <th className="py-2">Facture</th>
+            <th className="py-2">Document</th>
             <th className="py-2">Date</th>
             <th className="py-2 text-right">Montant réglé</th>
           </tr>
@@ -447,7 +447,10 @@ function ReceiptA4({ doc: d }: { doc: ReceiptDoc }) {
         <tbody>
           {d.allocations.map((a, i) => (
             <tr key={i} className="border-b border-gray-200">
-              <td className="py-1.5">{a.number ?? "Solde antérieur"}</td>
+              <td className="py-1.5">
+                {allocationLabel(a)}
+                {a.label && <span className="text-gray-600"> · {a.label}</span>}
+              </td>
               <td className="py-1.5">{dateOnly(a.date)}</td>
               <td className="py-1.5 text-right">{formatGnf(a.amount)}</td>
             </tr>

@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { ApiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
-import { useCurrentSession, useCustomerPayment, useSaleActions, type ReceiptDoc, type Sale, type SessionMethod } from "./api";
+import { allocationLabel, useCurrentSession, useCustomerPayment, useSaleActions, type ReceiptDoc, type Sale, type SessionMethod } from "./api";
 
 const qty = (q: number) => q.toLocaleString("fr-FR", { maximumFractionDigits: 3 });
 const toNumber = (v: string) => Number(v.replace(/\s/g, "").replace(",", "."));
@@ -24,13 +24,13 @@ export function printDocument(kind: "vente" | "avoir" | "recu" | "devis", id: st
 }
 
 /** Modes de paiement actifs de la caisse ouverte (null : aucune caisse ouverte). */
-function useActiveMethods(): SessionMethod[] | null | undefined {
+export function useActiveMethods(): SessionMethod[] | null | undefined {
   const session = useCurrentSession();
   if (session.isLoading) return undefined;
   return session.data ? session.data.methods.filter((m) => m.isActive) : null;
 }
 
-function NoSessionAlert({ action }: { action: string }) {
+export function NoSessionAlert({ action }: { action: string }) {
   return (
     <Alert>
       <LockOpen />
@@ -329,7 +329,7 @@ export function CustomerPaymentDialog({
           <ul className="space-y-1 text-sm">
             {receipt.allocations.map((a, i) => (
               <li key={i} className="flex justify-between">
-                <span className="text-muted-foreground">{a.number ? `Facture ${a.number}` : "Solde de départ"}</span>
+                <span className="text-muted-foreground">{allocationLabel(a)}</span>
                 <span>{formatGnf(a.amount)}</span>
               </li>
             ))}

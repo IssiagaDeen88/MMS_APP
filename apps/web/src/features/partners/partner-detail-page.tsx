@@ -18,6 +18,7 @@ import { useBalanceEntries, usePartner, usePartnerMutations, type BalanceEntry, 
 import { formatPhone, PARTNER_CONFIG } from "./config";
 import { CustomerPaymentDialog, printDocument } from "@/features/sales/sale-actions";
 import { SupplierPaymentDialog } from "@/features/purchases/invoices-pages";
+import { CustomerServicesCard } from "@/features/services/customer-services-card";
 import { PartnerFormDialog } from "./partner-form-dialog";
 
 export const CustomerDetailPage = () => <PartnerDetailPage kind="customer" />;
@@ -126,6 +127,7 @@ function PartnerDetailPage({ kind }: { kind: PartnerKind }) {
       </div>
 
       {kind === "supplier" && hasModule("purchases") && <SupplierPurchasesCard supplier={p} archived={archived} />}
+      {kind === "customer" && hasModule("services") && <CustomerServicesCard customer={p} archived={archived} />}
 
       <BalanceHistory kind={kind} id={p.id} />
 
@@ -339,6 +341,13 @@ function EntrySource({ entry: e }: { entry: BalanceEntry }) {
   if (e.sourceType === "sale" || e.sourceType === "sale.cancel") {
     return (
       <Link to={`/ventes/${e.sourceId}`} className="text-primary hover:underline">
+        {text}
+      </Link>
+    );
+  }
+  if (e.sourceType === "service_order") {
+    return (
+      <Link to={`/services/prestations/${e.sourceId}`} className="text-primary hover:underline">
         {text}
       </Link>
     );

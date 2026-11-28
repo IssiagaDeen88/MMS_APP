@@ -228,7 +228,17 @@ export interface ReceiptDoc {
   amount: number;
   tendered: number | null;
   change: number;
-  allocations: { saleId: string | null; number: string | null; date: string | null; amount: number }[];
+  allocations: {
+    /** sale : facture ; service : prestation ; opening : solde de départ. */
+    kind: "sale" | "service" | "opening";
+    saleId: string | null;
+    serviceOrderId: string | null;
+    number: string | null;
+    /** Prestation : nom du service. */
+    label: string | null;
+    date: string | null;
+    amount: number;
+  }[];
   balanceAfter: number | null;
   cashier: string;
   company: CompanyPrint;
@@ -412,6 +422,12 @@ export function useCartMutations() {
         ]),
     }),
   };
+}
+
+/** Libellé d'une ligne de reçu : « Facture FAC-… », « Prestation PRE-… » ou « Solde antérieur ». */
+export function allocationLabel(a: ReceiptDoc["allocations"][number]) {
+  if (a.kind === "service") return `Prestation ${a.number}`;
+  return a.number ? `Facture ${a.number}` : "Solde antérieur";
 }
 
 // ---------------------------------------------------------------------------

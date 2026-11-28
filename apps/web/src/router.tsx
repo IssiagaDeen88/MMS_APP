@@ -28,9 +28,10 @@ const products = () => import("@/features/products/module");
 const partners = () => import("@/features/partners/module");
 const sales = () => import("@/features/sales/module");
 const purchases = () => import("@/features/purchases/module");
+const services = () => import("@/features/services/module");
 
 /** Rubriques déjà développées : elles ont leurs propres routes ci-dessous. */
-const DEVELOPED = new Set(["/utilisateurs", "/parametres", "/produits", "/clients", "/fournisseurs", "/ventes", "/achats"]);
+const DEVELOPED = new Set(["/utilisateurs", "/parametres", "/produits", "/clients", "/fournisseurs", "/ventes", "/achats", "/services"]);
 
 export const router = createBrowserRouter([
   {
@@ -46,6 +47,7 @@ export const router = createBrowserRouter([
     element: <RequireAuth />,
     children: [
       { path: "/impression/:kind/:id", element: lazyPage(sales, (m) => m.PrintPage) },
+      { path: "/impression-prestation/:id", element: <RequireModule modules={["services"]}>{lazyPage(services, (m) => m.ServicePrintPage)}</RequireModule> },
       { path: "/impression-achat/:kind/:id", element: <RequireModule modules={["purchases"]}>{lazyPage(purchases, (m) => m.PurchasePrintPage)}</RequireModule> },
       {
         element: <AppLayout />,
@@ -133,6 +135,17 @@ export const router = createBrowserRouter([
           { path: "/achats/receptions/nouvelle", element: <RequireModule modules={["purchases"]}>{lazyPage(purchases, (m) => m.ReceiptNewPage)}</RequireModule> },
           { path: "/achats/receptions/:id", element: <RequireModule modules={["purchases"]}>{lazyPage(purchases, (m) => m.ReceiptDetailPage)}</RequireModule> },
           { path: "/achats/factures/:id", element: <RequireModule modules={["purchases"]}>{lazyPage(purchases, (m) => m.InvoiceDetailPage)}</RequireModule> },
+
+          // Services
+          {
+            path: "/services",
+            element: <RequireModule modules={["services"]}>{lazyPage(services, (m) => m.ServicesSection)}</RequireModule>,
+            children: [
+              { index: true, element: lazyPage(services, (m) => m.ServiceOrdersPage) },
+              { path: "catalogue", element: lazyPage(services, (m) => m.ServiceCatalogPage) },
+            ],
+          },
+          { path: "/services/prestations/:id", element: <RequireModule modules={["services"]}>{lazyPage(services, (m) => m.ServiceOrderDetailPage)}</RequireModule> },
 
           // Clients & fournisseurs
           { path: "/clients", element: <RequireModule modules={["customers"]}>{lazyPage(partners, (m) => m.CustomersListPage)}</RequireModule> },
