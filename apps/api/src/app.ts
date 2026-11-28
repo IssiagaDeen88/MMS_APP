@@ -21,6 +21,7 @@ import { cashRouter } from "./modules/cash/cash.routes.js";
 import { cartsRouter, posRouter, quotesRouter, receiptsRouter, salesRouter } from "./modules/sales/sales.routes.js";
 import { goodsReceiptsRouter, purchaseOrdersRouter, purchasesLookupRouter, supplierInvoicesRouter, supplierPaymentsRouter, supplierReturnsRouter } from "./modules/purchases/purchases.routes.js";
 import { serviceCategoriesRouter, serviceOrdersRouter, servicesRouter } from "./modules/services/services.routes.js";
+import { dashboardRouter } from "./modules/dashboard/dashboard.routes.js";
 import { financeRouter } from "./modules/finance/finance.routes.js";
 import { rolesRouter } from "./modules/roles/roles.routes.js";
 import { settingsRouter } from "./modules/settings/settings.routes.js";
@@ -61,6 +62,7 @@ export function createApp(): Express {
   app.use("/api/sales", salesRouter);
   app.use("/api/quotes", quotesRouter);
   app.use("/api/receipts", receiptsRouter);
+  app.use("/api/dashboard", dashboardRouter);
   app.use("/api/finance", financeRouter);
   app.use("/api/service-categories", serviceCategoriesRouter);
   app.use("/api/services", servicesRouter);

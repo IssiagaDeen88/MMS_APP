@@ -25,7 +25,7 @@ import { formatAmount } from "../partners/partners.shared.js";
 type Db = Prisma.TransactionClient | typeof prisma;
 
 /** Toutes les entrées (+) et sorties (−) d'argent de l'entreprise, une ligne par opération. */
-function flowsSql(companyId: string) {
+export function flowsSql(companyId: string) {
   return Prisma.sql`
     SELECT p."createdAt" AS "at", p."paymentMethodId" AS "methodId", p."amount" AS "amount",
       CASE WHEN p."amount" < 0 THEN 'refund' WHEN p."serviceOrderId" IS NOT NULL THEN 'service'
