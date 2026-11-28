@@ -8,6 +8,7 @@ import { prisma } from "../../lib/prisma.js";
 import { resolveBranchId } from "../../lib/stock.js";
 import { TX_OPTIONS } from "../../lib/transaction.js";
 import type { AuthContext } from "../../types/express.js";
+import { formatAmount } from "../partners/partners.shared.js";
 
 /**
  * Trésorerie (section 4.7) : « chaque mode de paiement dispose de son propre total reçu et de son
@@ -82,6 +83,19 @@ export async function methodBalance(db: Db, companyId: string, paymentMethodId: 
   const [row] = await db.$queryRaw<{ total: bigint | null }[]>`
     SELECT SUM(f."amount")::bigint AS "total" FROM (${flowsSql(companyId)}) f WHERE f."methodId" = ${paymentMethodId}::uuid`;
   return Number(row?.total ?? 0);
+}
+
+/**
+ * Sortie d'argent d'un mode (dépense, transfert, correction) : jamais plus que son solde.
+ * Le verrou sérialise les sorties d'un même mode jusqu'à la fin de la transaction,
+ * pour que deux sorties simultanées ne passent pas toutes les deux sur le même solde.
+ */
+export async function assertMethodBalance(tx: Db, companyId: string, method: { id: string; name: string }, amount: number) {
+  await tx.$queryRaw`SELECT 1 AS "ok" FROM (SELECT pg_advisory_xact_lock(hashtext(${`balance:${method.id}`}))) AS "l"`;
+  const balance = await methodBalance(tx, companyId, method.id);
+  if (amount > balance) {
+    throw new HttpError(409, "INSUFFICIENT_BALANCE", `Solde insuffisant : « ${method.name} » ne contient que ${formatAmount(Math.max(0, balance))}.`, { balance });
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -243,8 +257,7 @@ export async function recordAdjustment(auth: AuthContext, rawInput: unknown, met
       if (already) throw new HttpError(409, "OPENING_EXISTS", `Le solde de départ de « ${method.name} » est déjà saisi : faites une correction.`);
     }
     if (input.direction === "out") {
-      const balance = await methodBalance(tx, auth.companyId, method.id);
-      if (input.amount > balance) throw new HttpError(409, "INSUFFICIENT_BALANCE", `Le solde de « ${method.name} » n'est que de ${balance.toLocaleString("fr-FR")} GNF.`, { balance });
+      await assertMethodBalance(tx, auth.companyId, method, input.amount);
     }
     const movement = await tx.moneyMovement.create({
       data: {

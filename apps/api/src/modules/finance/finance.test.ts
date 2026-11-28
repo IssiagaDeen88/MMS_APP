@@ -44,6 +44,8 @@ async function sell(token: string, quantity: number, method: string) {
     .send({ expectedTotal: cart.totals.total, payments: [{ paymentMethodId: methods[method], amount: cart.totals.total, ...(method !== "Espèces" && { reference: "REF" }) }] });
   expect(res.status).toBe(201);
 }
+const setOpening = (method: string, amount: number) =>
+  call(admin).post("/api/finance/adjustments").send({ paymentMethodId: methods[method], type: "opening_balance", direction: "in", amount, reason: "Argent présent au démarrage" });
 const treasury = async (query = "") => (await call(admin).get(`/api/finance/treasury${query}`)).body;
 const line = (t: { methods: { name: string }[] }, name: string) => t.methods.find((m) => m.name === name) as unknown as { opening: number; received: number; paid: number; balance: number; detail: { kind: string; received: number; paid: number }[] };
 const expectedOf = async (token: string, name: string) =>
@@ -132,6 +134,12 @@ describe("Dépenses", () => {
     await prisma.company.updateMany({ data: { expenseApprovalThreshold: 100000 } });
     await createUser({ username: "gerant", permissions: ["finance.expense_create", "cash.open_close", "cash.collect", "cash.view", "sales.create"] });
     const g = await bearerFor(app, "gerant", "Utilisateur2026");
+    await setOpening("Espèces", 100000);
+
+    // Jamais plus que le solde du mode : Virement est vide.
+    const noBalance = await call(g).post("/api/finance/expenses").send({ categoryId, paymentMethodId: methods["Virement"], amount: 5000, description: "Frais bancaires", expenseDate: TODAY, reference: "VIR-1" });
+    expect(noBalance.status).toBe(409);
+    expect(noBalance.body.error.code).toBe("INSUFFICIENT_BALANCE");
     await call(g).post("/api/cash/sessions").send({ cashRegisterId: registerId, openingFloat: 60000 });
 
     const tooMuchCash = await call(g).post("/api/finance/expenses").send({ categoryId, paymentMethodId: methods["Espèces"], amount: 80000, description: "Gasoil groupe", expenseDate: TODAY });
@@ -145,6 +153,9 @@ describe("Dépenses", () => {
     const big = await call(g).post("/api/finance/expenses").send({ categoryId, paymentMethodId: methods["Virement"], amount: 250000, description: "Loyer novembre", expenseDate: TODAY, reference: "VIR-77" });
     expect(big.body).toMatchObject({ status: "PENDING_APPROVAL", paidAt: null, cashRegister: null });
     expect((await call(g).post(`/api/finance/expenses/${big.body.id}/approve`)).status).toBe(403);
+    // Validation impossible tant que le solde ne suffit pas.
+    expect((await call(admin).post(`/api/finance/expenses/${big.body.id}/approve`)).body.error.code).toBe("INSUFFICIENT_BALANCE");
+    await setOpening("Virement", 300000);
     let virement = line(await treasury(), "Virement");
     expect(virement?.paid ?? 0).toBe(0);
 
@@ -154,7 +165,7 @@ describe("Dépenses", () => {
     const approved = await call(admin).post(`/api/finance/expenses/${big.body.id}/approve`);
     expect(approved.body).toMatchObject({ status: "APPROVED", decision: { by: "Admin Test" } });
     virement = line(await treasury(), "Virement");
-    expect(virement).toMatchObject({ paid: 250000, balance: -250000 });
+    expect(virement).toMatchObject({ paid: 250000, balance: 50000 });
 
     // Rejet motivé.
     const other = (await call(g).post("/api/finance/expenses").send({ categoryId, paymentMethodId: methods["Virement"], amount: 120000, description: "Achat climatiseur", expenseDate: TODAY, reference: "V" })).body;
@@ -172,6 +183,7 @@ describe("Dépenses", () => {
   });
 
   it("justificatif : photo ou PDF de 2 Mo au plus, type contrôlé sur le contenu", async () => {
+    await setOpening("Espèces", 10000);
     const expense = (await call(admin).post("/api/finance/expenses").send({ categoryId, paymentMethodId: methods["Espèces"], amount: 5000, description: "Ramette de papier", expenseDate: TODAY })).body;
     const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(100)]);
     const fake = Buffer.from("<html>pas une image</html>");

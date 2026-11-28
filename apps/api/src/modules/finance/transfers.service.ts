@@ -9,8 +9,7 @@ import { resolveBranchId } from "../../lib/stock.js";
 import { TX_OPTIONS } from "../../lib/transaction.js";
 import type { AuthContext } from "../../types/express.js";
 import { findOpenSession } from "../cash/cash-sessions.service.js";
-import { formatAmount } from "../partners/partners.shared.js";
-import { methodBalance } from "./treasury.service.js";
+import { assertMethodBalance, methodBalance } from "./treasury.service.js";
 
 /**
  * Transferts entre modes (section 4.7) : « un mouvement d'un mode vers un autre (ex. retrait Orange
@@ -31,12 +30,7 @@ export async function createTransfer(auth: AuthContext, rawInput: unknown, meta:
       throw new HttpError(400, "REFERENCE_REQUIRED", `Indiquez la référence de l'opération ${from.requiresReference ? from.name : to.name}.`);
     }
 
-    // Un seul transfert à la fois depuis un même mode : le contrôle du solde reste juste.
-    await tx.$queryRaw`SELECT 1 AS "ok" FROM (SELECT pg_advisory_xact_lock(hashtext(${`transfer:${from.id}`}))) AS "l"`;
-    const balance = await methodBalance(tx, auth.companyId, from.id);
-    if (input.amount > balance) {
-      throw new HttpError(409, "INSUFFICIENT_BALANCE", `Le solde de « ${from.name} » n'est que de ${formatAmount(Math.max(0, balance))}.`, { balance });
-    }
+    await assertMethodBalance(tx, auth.companyId, from, input.amount);
     const session = await findOpenSession(tx, auth);
     if (session) await assertCashAvailable(tx, auth.companyId, session, from, input.amount);
 

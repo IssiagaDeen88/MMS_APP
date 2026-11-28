@@ -20,6 +20,7 @@ import { resolveBranchId } from "../../lib/stock.js";
 import { TX_OPTIONS } from "../../lib/transaction.js";
 import type { AuthContext } from "../../types/express.js";
 import { findOpenSession } from "../cash/cash-sessions.service.js";
+import { assertMethodBalance } from "./treasury.service.js";
 
 /**
  * Dépenses (section 4.7), numérotées DEP-… : « enregistrement des dépenses par catégorie, avec pièce
@@ -79,8 +80,12 @@ export async function updateExpenseCategory(auth: AuthContext, id: string, rawIn
 // Paiement d'une dépense (à la création ou à la validation)
 // ---------------------------------------------------------------------------
 
-/** L'argent sort : caisse ouverte du payeur si elle existe (contrôle du contenu en espèces). */
+/**
+ * L'argent sort : jamais plus que le solde du mode ; depuis la caisse ouverte du payeur
+ * si elle existe (contrôle du contenu en espèces).
+ */
 async function payOut(tx: Tx, auth: AuthContext, method: { id: string; name: string; kind: string }, amount: number) {
+  await assertMethodBalance(tx, auth.companyId, method, amount);
   const session = await findOpenSession(tx, auth);
   if (session) await assertCashAvailable(tx, auth.companyId, session, method, amount);
   return session;
