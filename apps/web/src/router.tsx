@@ -30,9 +30,10 @@ const sales = () => import("@/features/sales/module");
 const purchases = () => import("@/features/purchases/module");
 const services = () => import("@/features/services/module");
 const finance = () => import("@/features/finance/module");
+const dashboard = () => import("@/features/dashboard/module");
 
 /** Rubriques déjà développées : elles ont leurs propres routes ci-dessous. */
-const DEVELOPED = new Set(["/utilisateurs", "/parametres", "/produits", "/clients", "/fournisseurs", "/ventes", "/achats", "/services", "/finances"]);
+const DEVELOPED = new Set(["/tableau-de-bord", "/utilisateurs", "/parametres", "/produits", "/clients", "/fournisseurs", "/ventes", "/achats", "/services", "/finances"]);
 
 export const router = createBrowserRouter([
   {
@@ -54,6 +55,9 @@ export const router = createBrowserRouter([
         element: <AppLayout />,
         children: [
           { index: true, element: <HomeRedirect /> },
+
+          // Tableau de bord
+          { path: "/tableau-de-bord", element: <RequireModule modules={["dashboard"]}>{lazyPage(dashboard, (m) => m.DashboardPage)}</RequireModule> },
 
           // Utilisateurs & permissions
           {
