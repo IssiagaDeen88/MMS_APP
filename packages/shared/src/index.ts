@@ -18,3 +18,4 @@ export * from "./schemas/purchases.js";
 export * from "./schemas/services.js";
 export * from "./schemas/dashboard.js";
 export * from "./schemas/finance.js";
+export * from "./schemas/reports.js";

@@ -31,9 +31,10 @@ const purchases = () => import("@/features/purchases/module");
 const services = () => import("@/features/services/module");
 const finance = () => import("@/features/finance/module");
 const dashboard = () => import("@/features/dashboard/module");
+const reports = () => import("@/features/reports/module");
 
 /** Rubriques déjà développées : elles ont leurs propres routes ci-dessous. */
-const DEVELOPED = new Set(["/tableau-de-bord", "/utilisateurs", "/parametres", "/produits", "/clients", "/fournisseurs", "/ventes", "/achats", "/services", "/finances"]);
+const DEVELOPED = new Set(["/tableau-de-bord", "/utilisateurs", "/parametres", "/produits", "/clients", "/fournisseurs", "/ventes", "/achats", "/services", "/finances", "/rapports"]);
 
 export const router = createBrowserRouter([
   {
@@ -164,6 +165,10 @@ export const router = createBrowserRouter([
               { path: "categories", element: lazyPage(finance, (m) => m.ExpenseCategoriesPage) },
             ],
           },
+
+          // Rapports
+          { path: "/rapports", element: <RequireModule modules={["reports"]}>{lazyPage(reports, (m) => m.ReportsIndexPage)}</RequireModule> },
+          { path: "/rapports/:key", element: <RequireModule modules={["reports"]}>{lazyPage(reports, (m) => m.ReportPage)}</RequireModule> },
 
           // Clients & fournisseurs
           { path: "/clients", element: <RequireModule modules={["customers"]}>{lazyPage(partners, (m) => m.CustomersListPage)}</RequireModule> },

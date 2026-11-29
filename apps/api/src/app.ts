@@ -22,6 +22,7 @@ import { cartsRouter, posRouter, quotesRouter, receiptsRouter, salesRouter } fro
 import { goodsReceiptsRouter, purchaseOrdersRouter, purchasesLookupRouter, supplierInvoicesRouter, supplierPaymentsRouter, supplierReturnsRouter } from "./modules/purchases/purchases.routes.js";
 import { serviceCategoriesRouter, serviceOrdersRouter, servicesRouter } from "./modules/services/services.routes.js";
 import { dashboardRouter } from "./modules/dashboard/dashboard.routes.js";
+import { reportsRouter } from "./modules/reports/reports.routes.js";
 import { financeRouter } from "./modules/finance/finance.routes.js";
 import { rolesRouter } from "./modules/roles/roles.routes.js";
 import { settingsRouter } from "./modules/settings/settings.routes.js";
@@ -63,6 +64,7 @@ export function createApp(): Express {
   app.use("/api/quotes", quotesRouter);
   app.use("/api/receipts", receiptsRouter);
   app.use("/api/dashboard", dashboardRouter);
+  app.use("/api/reports", reportsRouter);
   app.use("/api/finance", financeRouter);
   app.use("/api/service-categories", serviceCategoriesRouter);
   app.use("/api/services", servicesRouter);
