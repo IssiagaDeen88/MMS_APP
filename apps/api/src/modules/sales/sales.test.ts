@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../app.js";
 import { prisma } from "../../lib/prisma.js";
 import { ADMIN_PASSWORD, bearerFor, createUser, resetDatabase, seedAdmin } from "../../test/helpers.js";
+import { autoCloseAt, autoCloseExpiredSessions, isCashDayOver } from "../cash/cash-auto-close.js";
 import { priceCart } from "./pricing.js";
 
 const app = createApp();
@@ -154,6 +155,95 @@ describe("Sessions de caisse", () => {
     const counts = session.methods.map((m: { paymentMethodId: string; expected: number }) => ({ paymentMethodId: m.paymentMethodId, declaredAmount: m.expected }));
     const closed = await call(admin).post(`/api/cash/sessions/${session.id}/close`).send({ counts });
     expect(closed.body).toMatchObject({ status: "VALIDATED", differenceTotal: 0 });
+  });
+});
+
+describe("Clôture automatique des caisses (23 h 55)", () => {
+  /** Fait comme si la session avait été ouverte la veille à 9 h (heure de Conakry = UTC). */
+  async function backdate(sessionId: string) {
+    const d = new Date();
+    const yesterday9h = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - 1, 9, 0));
+    await prisma.cashSession.update({ where: { id: sessionId }, data: { openedAt: yesterday9h } });
+    return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - 1, 23, 55));
+  }
+
+  it("heure de clôture et fin de journée selon le fuseau de l'entreprise", () => {
+    // Conakry (UTC) : 23 h 55 UTC ; Paris en hiver (UTC+1) : 22 h 55 UTC.
+    expect(autoCloseAt(new Date("2026-11-30T08:00:00Z"), "Africa/Conakry").toISOString()).toBe("2026-11-30T23:55:00.000Z");
+    expect(autoCloseAt(new Date("2026-11-30T08:00:00Z"), "Europe/Paris").toISOString()).toBe("2026-11-30T22:55:00.000Z");
+    expect(isCashDayOver(new Date("2026-11-30T23:54:00Z"), "Africa/Conakry")).toBe(false);
+    expect(isCashDayOver(new Date("2026-11-30T23:55:00Z"), "Africa/Conakry")).toBe(true);
+    expect(isCashDayOver(new Date("2026-12-01T00:00:00Z"), "Africa/Conakry")).toBe(false);
+  });
+
+  it("session de la veille : clôturée « à compter », la caisse est libérée, le caissier rouvre le matin", async () => {
+    const c = await cashier();
+    const session = (await openSession(c, registerId, 50000)).body;
+    const cart = await cartWith(c, [["Coca-Cola 33 cl", 1]]);
+    await call(c).post(`/api/carts/${cart.id}/checkout`).send({ expectedTotal: 6000, payments: [{ paymentMethodId: methods["Espèces"], amount: 6000 }] });
+    const cutoff = await backdate(session.id);
+
+    // Avant le passage de la tâche : plus aucune vente sur la session expirée.
+    const cart2 = await cartWith(c, [["Coca-Cola 33 cl", 1]]);
+    expect((await call(c).post(`/api/carts/${cart2.id}/checkout`).send({ expectedTotal: 6000, payments: [] })).body.error.code).toBe("NO_CASH_SESSION");
+
+    expect(await autoCloseExpiredSessions()).toBe(1);
+    expect(await autoCloseExpiredSessions()).toBe(0);
+    const closed = (await call(admin).get(`/api/cash/sessions/${session.id}`)).body;
+    expect(closed).toMatchObject({ status: "CLOSED", autoClosed: true, needsCount: true, closedBy: null, differenceTotal: null, salesCount: 1 });
+    expect(closed.closedAt).toBe(cutoff.toISOString());
+    const audit = await prisma.auditLog.findFirstOrThrow({ where: { action: "cash.auto_close" } });
+    expect(audit.userId).toBeNull();
+
+    // Le matin : message, puis nouvelle session sur la même caisse.
+    const current = (await call(c).get("/api/cash/sessions/current")).body;
+    expect(current).toMatchObject({ session: null, lastAutoClosed: { id: session.id, cashRegister: "Caisse 1" } });
+    expect((await openSession(c)).status).toBe(201);
+    expect((await call(c).get("/api/cash/sessions/current")).body.lastAutoClosed).toBeNull();
+  });
+
+  it("rattrapage sans la tâche : la caisse restée ouverte est clôturée à la première consultation", async () => {
+    const c = await cashier();
+    const session = (await openSession(c)).body;
+    await backdate(session.id);
+    expect((await call(c).get("/api/cash/sessions/current")).body.session).toBeNull();
+    expect((await prisma.cashSession.findUniqueOrThrow({ where: { id: session.id } })).status).toBe("CLOSED");
+
+    // Un autre caissier peut aussi ouvrir directement la caisse laissée ouverte la veille.
+    const other = (await openSession(c)).body;
+    await backdate(other.id);
+    const c2 = await cashier("caissier2");
+    expect((await openSession(c2)).status).toBe(201);
+  });
+
+  it("comptage par un responsable : écart justifié, validation ; pas sur sa propre caisse", async () => {
+    const c = await cashier();
+    const session = (await openSession(c, registerId, 50000)).body;
+    await backdate(session.id);
+    await autoCloseExpiredSessions();
+
+    // Validation directe refusée : il faut d'abord compter.
+    const chef = await cashier("chef", ["cash.validate"]);
+    expect((await call(chef).post(`/api/cash/sessions/${session.id}/validate`).send({})).body.error.code).toBe("COUNT_REQUIRED");
+    // Le caissier n'a pas le droit de compter.
+    expect((await call(c).post(`/api/cash/sessions/${session.id}/count`).send({ counts: [] })).status).toBe(403);
+
+    const live = (await call(chef).get(`/api/cash/sessions/${session.id}`)).body;
+    const counts = live.methods.map((m: { paymentMethodId: string; name: string; expected: number }) => ({
+      paymentMethodId: m.paymentMethodId,
+      declaredAmount: m.name === "Espèces" ? 45000 : m.expected,
+    }));
+    expect((await call(chef).post(`/api/cash/sessions/${session.id}/count`).send({ counts })).body.error.code).toBe("NOTE_REQUIRED");
+    const counted = await call(chef).post(`/api/cash/sessions/${session.id}/count`).send({ counts, note: "5 000 manquants, caissier prévenu" });
+    expect(counted.body).toMatchObject({ status: "VALIDATED", needsCount: false, differenceTotal: -5000, validatedBy: { fullName: "Utilisateur chef" } });
+    expect((await call(chef).post(`/api/cash/sessions/${session.id}/count`).send({ counts })).body.error.code).toBe("COUNT_NOT_EXPECTED");
+
+    // Sa propre caisse clôturée automatiquement : un autre responsable doit la compter.
+    const own = (await openSession(chef, register2Id, 0)).body;
+    await backdate(own.id);
+    await autoCloseExpiredSessions();
+    const ownCounts = own.methods.map((m: { paymentMethodId: string }) => ({ paymentMethodId: m.paymentMethodId, declaredAmount: 0 }));
+    expect((await call(chef).post(`/api/cash/sessions/${own.id}/count`).send({ counts: ownCounts })).body.error.code).toBe("SELF_VALIDATION");
   });
 });
 

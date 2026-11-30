@@ -35,6 +35,10 @@ export interface CashSession {
   note: string | null;
   closingNote: string | null;
   validationNote: string | null;
+  /** Clôturée automatiquement à 23 h 55. */
+  autoClosed: boolean;
+  /** Clôture automatique pas encore comptée par un responsable. */
+  needsCount: boolean;
   cashRegister: { id: string; name: string };
   openedBy: { id: string; fullName: string };
   closedBy: { id: string; fullName: string } | null;
@@ -331,12 +335,23 @@ export const salesKeys = {
   sale: (id: string) => ["sales", "detail", id] as const,
 };
 
-export const useCurrentSession = () =>
-  useQuery({
-    queryKey: salesKeys.session,
-    queryFn: ({ signal }) => api.request<{ session: CashSession | null }>("/cash/sessions/current", { signal }),
-    select: (d) => d.session,
-  });
+export interface CurrentSessionInfo {
+  session: CashSession | null;
+  /** Dernière session clôturée automatiquement (message à l'ouverture suivante). */
+  lastAutoClosed: { id: string; closedAt: string; cashRegister: string } | null;
+  /** Entre 23 h 55 et minuit : ouverture impossible. */
+  cashDayOver: boolean;
+}
+
+const currentSessionQuery = {
+  queryKey: salesKeys.session,
+  queryFn: ({ signal }: { signal: AbortSignal }) => api.request<CurrentSessionInfo>("/cash/sessions/current", { signal }),
+  // La caisse se ferme seule à 23 h 55 : l'écran suit sans recharger la page.
+  refetchInterval: 60_000,
+};
+
+export const useCurrentSession = () => useQuery({ ...currentSessionQuery, select: (d: CurrentSessionInfo) => d.session });
+export const useCurrentSessionInfo = () => useQuery(currentSessionQuery);
 
 export const useRegisters = (enabled = true) =>
   useQuery({ queryKey: salesKeys.registers, queryFn: ({ signal }) => api.request<RegisterOption[]>("/cash/registers", { signal }), enabled });
@@ -362,6 +377,11 @@ export function useSessionMutations() {
     close: useMutation({
       mutationFn: ({ id, ...body }: { id: string; counts: { paymentMethodId: string; declaredAmount: number }[]; note?: string | null }) =>
         api.request<CashSession>(`/cash/sessions/${id}/close`, { method: "POST", body }),
+      onSuccess: invalidate,
+    }),
+    count: useMutation({
+      mutationFn: ({ id, ...body }: { id: string; counts: { paymentMethodId: string; declaredAmount: number }[]; note?: string | null }) =>
+        api.request<CashSession>(`/cash/sessions/${id}/count`, { method: "POST", body }),
       onSuccess: invalidate,
     }),
     validate: useMutation({

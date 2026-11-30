@@ -1,5 +1,5 @@
 import { formatGnf } from "@micka/shared";
-import { AlertCircle, ArrowLeft, CheckCircle2, Landmark, Loader2, Receipt } from "lucide-react";
+import { AlertCircle, ArrowLeft, Calculator, CheckCircle2, Clock, Landmark, Loader2, Receipt } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
@@ -17,7 +17,7 @@ import { ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useSession, useSessionMutations, useSessions } from "./api";
-import { SessionStatusBadge } from "./session-components";
+import { CloseSessionDialog, SessionStatusBadge } from "./session-components";
 
 const signed = (n: number) => `${n > 0 ? "+" : ""}${formatGnf(n)}`;
 
@@ -34,7 +34,7 @@ export function SessionsPage() {
         <NativeSelect className="sm:w-56" value={status} onChange={(e) => setParams(e.target.value ? { etat: e.target.value } : {}, { replace: true })} aria-label="État">
           <option value="">Toutes les sessions</option>
           <option value="OPEN">Ouvertes</option>
-          <option value="CLOSED">Écart à valider</option>
+          <option value="CLOSED">À compter ou écart à valider</option>
           <option value="VALIDATED">Validées</option>
         </NativeSelect>
       </div>
@@ -84,7 +84,7 @@ export function SessionsPage() {
                       {s.differenceTotal === null ? "—" : s.differenceTotal === 0 ? "Aucun" : signed(s.differenceTotal)}
                     </TableCell>
                     <TableCell>
-                      <SessionStatusBadge status={s.status} />
+                      <SessionStatusBadge status={s.status} needsCount={s.needsCount} />
                     </TableCell>
                   </TableRow>
                 ))}
@@ -110,6 +110,7 @@ export function SessionDetailPage() {
   const { hasPermission } = useAuth();
   const session = useSession(id);
   const [validating, setValidating] = useState(false);
+  const [counting, setCounting] = useState(false);
 
   if (session.isError) {
     return (
@@ -143,11 +144,12 @@ export function SessionDetailPage() {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-2xl font-bold">{s.cashRegister.name}</h1>
-              <SessionStatusBadge status={s.status} />
+              <SessionStatusBadge status={s.status} needsCount={s.needsCount} />
             </div>
             <p className="text-sm text-muted-foreground">
               Ouverte par {s.openedBy.fullName} le {formatDateTime(s.openedAt)}
               {s.closedBy && ` · clôturée par ${s.closedBy.fullName} le ${formatDateTime(s.closedAt)}`}
+              {s.autoClosed && ` · clôturée automatiquement le ${formatDateTime(s.closedAt)}`}
             </p>
           </div>
         </div>
@@ -158,7 +160,13 @@ export function SessionDetailPage() {
               Ventes de la session
             </Link>
           </Button>
-          {s.status === "CLOSED" && hasPermission("cash.validate") && (
+          {s.needsCount && hasPermission("cash.validate") && (
+            <Button onClick={() => setCounting(true)}>
+              <Calculator />
+              Saisir le comptage
+            </Button>
+          )}
+          {s.status === "CLOSED" && !s.needsCount && hasPermission("cash.validate") && (
             <Button onClick={() => setValidating(true)}>
               <CheckCircle2 />
               Valider l'écart
@@ -207,6 +215,15 @@ export function SessionDetailPage() {
         </Table>
       </Card>
       {!counted && <p className="text-sm text-muted-foreground">Session en cours : les montants constatés seront saisis à la clôture.</p>}
+      {s.needsCount && (
+        <Alert className="border-warning/40 bg-warning/10">
+          <Clock className="text-amber-700" />
+          <span>
+            Caisse clôturée automatiquement à 23 h 55 sans comptage. Un responsable doit compter le tiroir et les soldes, puis saisir les montants réels : l'écart
+            éventuel sera justifié et la session validée.
+          </span>
+        </Alert>
+      )}
       {(s.closingNote || s.validationNote) && (
         <Card className="space-y-2 p-5 text-sm">
           {s.closingNote && (
@@ -224,6 +241,7 @@ export function SessionDetailPage() {
           )}
         </Card>
       )}
+      {counting && <CloseSessionDialog session={s} mode="count" onClose={() => setCounting(false)} />}
       {validating && <ValidateDialog id={s.id} difference={s.differenceTotal ?? 0} onClose={() => setValidating(false)} />}
     </div>
   );

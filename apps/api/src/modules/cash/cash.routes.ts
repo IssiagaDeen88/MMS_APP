@@ -19,7 +19,14 @@ cashRouter.get("/registers", requireAnyPermission("cash.open_close", "cash.view"
 
 /** GET /api/cash/sessions/current : session ouverte de l'utilisateur (null s'il n'en a pas). */
 cashRouter.get("/sessions/current", requireAnyPermission("cash.open_close", "cash.collect", "sales.create"), async (req, res) => {
-  res.json({ session: await cash.getCurrentSession(getAuth(req)) });
+  const auth = getAuth(req);
+  const session = await cash.getCurrentSession(auth);
+  res.json({
+    session,
+    // Sans session ouverte : message « clôturée automatiquement », et ouverture impossible entre 23 h 55 et minuit.
+    lastAutoClosed: session ? null : await cash.getLastAutoClosed(auth),
+    cashDayOver: session ? false : await cash.cashDayOver(auth),
+  });
 });
 
 cashRouter.get("/sessions", requirePermission("cash.view"), async (req, res) => {
@@ -37,6 +44,11 @@ cashRouter.get("/sessions/:id", requireAnyPermission("cash.view", "cash.open_clo
 /** POST /api/cash/sessions/:id/close : montants constatés par mode. */
 cashRouter.post("/sessions/:id/close", requirePermission("cash.open_close"), async (req, res) => {
   res.json(await cash.closeSession(getAuth(req), id(req), req.body, meta(req)));
+});
+
+/** POST /api/cash/sessions/:id/count : comptage d'une session clôturée automatiquement (responsable). */
+cashRouter.post("/sessions/:id/count", requirePermission("cash.validate"), async (req, res) => {
+  res.json(await cash.countSession(getAuth(req), id(req), req.body, meta(req)));
 });
 
 /** POST /api/cash/sessions/:id/validate : validation d'une clôture avec écart. */

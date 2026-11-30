@@ -1181,6 +1181,8 @@ model CashSession {
   note           String?
   closingNote    String?
   validationNote String?
+  /// Clôturée automatiquement à 23 h 55 (heure de l'entreprise) : le comptage reste à faire par un responsable.
+  autoClosed     Boolean           @default(false)
 
   cashRegister CashRegister       @relation(fields: [cashRegisterId], references: [id])
   openedBy     User               @relation("CashSessionOpenedBy", fields: [openedById], references: [id])

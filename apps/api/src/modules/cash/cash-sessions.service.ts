@@ -6,6 +6,7 @@ import { toPage, toSkipTake } from "../../lib/pagination.js";
 import { prisma } from "../../lib/prisma.js";
 import { TX_OPTIONS } from "../../lib/transaction.js";
 import type { AuthContext } from "../../types/express.js";
+import { AUTO_CLOSE_LABEL, autoCloseExpiredSessions, companyTimezone, isCashDayOver, isSessionExpired } from "./cash-auto-close.js";
 
 /**
  * Sessions de caisse (section 4.7) :
@@ -14,7 +15,9 @@ import type { AuthContext } from "../../types/express.js";
  * - toute vente et tout encaissement sont rattachés à la session ouverte du caissier ;
  * - clôture : pour chaque mode, le caissier déclare le montant constaté ; l'écart avec l'attendu est
  *   calculé par mode. Sans écart, la session est validée d'office ; avec écart, un responsable
- *   (« Valider une clôture de caisse avec écart ») doit la valider.
+ *   (« Valider une clôture de caisse avec écart ») doit la valider ;
+ * - clôture automatique à 23 h 55 (voir cash-auto-close.ts) : la session passe « à compter » et un
+ *   responsable saisit ensuite les montants réels (countSession).
  */
 
 type Db = Prisma.TransactionClient;
@@ -29,6 +32,7 @@ const sessionSelect = {
   note: true,
   closingNote: true,
   validationNote: true,
+  autoClosed: true,
   cashRegister: { select: { id: true, name: true } },
   openedBy: { select: { id: true, fullName: true } },
   closedBy: { select: { id: true, fullName: true } },
@@ -143,7 +147,9 @@ async function toSession(db: Db, companyId: string, row: SessionRow) {
     ? await db.user.findUnique({ where: { id: row.validatedById }, select: { id: true, fullName: true } })
     : null;
   const { validatedById: _v, ...rest } = row;
-  return { ...rest, openingFloat: Number(row.openingFloat), validatedBy, ...totals };
+  // Clôture automatique pas encore comptée : aucun montant constaté.
+  const needsCount = row.status === "CLOSED" && row.autoClosed && totals.differenceTotal === null;
+  return { ...rest, openingFloat: Number(row.openingFloat), validatedBy, needsCount, ...totals };
 }
 export type CashSessionDto = Awaited<ReturnType<typeof toSession>>;
 
@@ -151,14 +157,35 @@ export type CashSessionDto = Awaited<ReturnType<typeof toSession>>;
 // Lecture
 // ---------------------------------------------------------------------------
 
-/** Session ouverte de l'utilisateur connecté (ou null). */
+/**
+ * Session ouverte de l'utilisateur connecté (ou null). Une session qui a dépassé 23 h 55 ne reçoit plus rien,
+ * même si la tâche de clôture automatique n'est pas encore passée.
+ */
 export async function findOpenSession(db: Db, auth: AuthContext) {
-  return db.cashSession.findFirst({ where: { ...companyWhere(auth), openedById: auth.userId, status: "OPEN" }, select: sessionSelect });
+  const row = await db.cashSession.findFirst({ where: { ...companyWhere(auth), openedById: auth.userId, status: "OPEN" }, select: sessionSelect });
+  if (row && (await isSessionExpired(row, auth.companyId))) return null;
+  return row;
 }
 
 export async function getCurrentSession(auth: AuthContext) {
+  await autoCloseExpiredSessions(new Date(), { companyId: auth.companyId, openedById: auth.userId });
   const row = await findOpenSession(prisma, auth);
   return row ? toSession(prisma, auth.companyId, row) : null;
+}
+
+/** Dernière session de l'utilisateur si elle a été clôturée automatiquement (message à l'ouverture suivante). */
+export async function getLastAutoClosed(auth: AuthContext) {
+  const last = await prisma.cashSession.findFirst({
+    where: { ...companyWhere(auth), openedById: auth.userId },
+    orderBy: { openedAt: "desc" },
+    select: { id: true, autoClosed: true, status: true, closedAt: true, cashRegister: { select: { name: true } } },
+  });
+  return last?.autoClosed && last.status !== "OPEN" ? { id: last.id, closedAt: last.closedAt, cashRegister: last.cashRegister.name } : null;
+}
+
+/** La journée de caisse est-elle terminée (entre 23 h 55 et minuit) ? */
+export async function cashDayOver(auth: AuthContext, now = new Date()) {
+  return isCashDayOver(now, await companyTimezone(auth.companyId));
 }
 
 export async function getSession(auth: AuthContext, id: string) {
@@ -188,6 +215,7 @@ export async function listSessions(auth: AuthContext, rawQuery: unknown) {
 
 /** Caisses actives de l'entreprise, avec la session ouverte de chacune (pour choisir à l'ouverture). */
 export async function listRegistersForOpening(auth: AuthContext) {
+  await autoCloseExpiredSessions(new Date(), { companyId: auth.companyId });
   const registers = await prisma.cashRegister.findMany({
     where: { branch: { companyId: auth.companyId }, isActive: true },
     orderBy: { name: "asc" },
@@ -206,6 +234,11 @@ export async function listRegistersForOpening(auth: AuthContext) {
 
 export async function openSession(auth: AuthContext, rawInput: unknown, meta: RequestMeta) {
   const input = openCashSessionSchema.parse(rawInput);
+  if (await cashDayOver(auth)) {
+    throw new HttpError(409, "CASH_DAY_OVER", `Les caisses sont clôturées automatiquement à ${AUTO_CLOSE_LABEL} : vous pourrez ouvrir une nouvelle session à partir de minuit.`);
+  }
+  // Libère d'abord les caisses restées ouvertes la veille (si la tâche automatique n'est pas encore passée).
+  await autoCloseExpiredSessions(new Date(), { companyId: auth.companyId });
   try {
     const id = await prisma.$transaction(async (tx) => {
       const register = await tx.cashRegister.findFirst({
@@ -265,28 +298,7 @@ export async function closeSession(auth: AuthContext, id: string, rawInput: unkn
     }
 
     const session = await tx.cashSession.findUniqueOrThrow({ where: { id }, select: { openingFloat: true, cashRegister: { select: { name: true } } } });
-    const totals = await sessionTotals(tx, auth.companyId, { id, openingFloat: session.openingFloat });
-    const declared = new Map(input.counts.map((c) => [c.paymentMethodId, c.declaredAmount]));
-    const missing = totals.methods.filter((m) => !declared.has(m.paymentMethodId));
-    if (missing.length > 0) {
-      throw new HttpError(400, "COUNTS_MISSING", `Indiquez le montant constaté pour : ${missing.map((m) => m.name).join(", ")}.`);
-    }
-    const unknown = input.counts.filter((c) => !totals.methods.some((m) => m.paymentMethodId === c.paymentMethodId));
-    if (unknown.length > 0) throw new HttpError(400, "INVALID_PAYMENT_METHOD", "Mode de paiement inconnu dans la clôture.");
-
-    const lines = totals.methods.map((m) => {
-      const d = declared.get(m.paymentMethodId)!;
-      return { paymentMethodId: m.paymentMethodId, name: m.name, expected: m.expected, declared: d, difference: d - m.expected };
-    });
-    await tx.cashSessionCount.createMany({
-      data: lines.map((l) => ({
-        cashSessionId: id,
-        paymentMethodId: l.paymentMethodId,
-        expectedAmount: BigInt(l.expected),
-        declaredAmount: BigInt(l.declared),
-        difference: BigInt(l.difference),
-      })),
-    });
+    const { totals, lines } = await saveCounts(tx, auth.companyId, { id, openingFloat: session.openingFloat }, input.counts);
     const hasDifference = lines.some((l) => l.difference !== 0);
     const now = new Date();
     await tx.cashSession.update({
@@ -321,14 +333,98 @@ export async function closeSession(auth: AuthContext, id: string, rawInput: unkn
   return getSession(auth, id);
 }
 
+/** Montants constatés par mode : contrôle (tous les modes, aucun inconnu) puis enregistrement avec l'écart. */
+async function saveCounts(tx: Db, companyId: string, session: { id: string; openingFloat: bigint }, counts: { paymentMethodId: string; declaredAmount: number }[]) {
+  const totals = await sessionTotals(tx, companyId, session);
+  const declared = new Map(counts.map((c) => [c.paymentMethodId, c.declaredAmount]));
+  const missing = totals.methods.filter((m) => !declared.has(m.paymentMethodId));
+  if (missing.length > 0) {
+    throw new HttpError(400, "COUNTS_MISSING", `Indiquez le montant constaté pour : ${missing.map((m) => m.name).join(", ")}.`);
+  }
+  const unknown = counts.filter((c) => !totals.methods.some((m) => m.paymentMethodId === c.paymentMethodId));
+  if (unknown.length > 0) throw new HttpError(400, "INVALID_PAYMENT_METHOD", "Mode de paiement inconnu dans la clôture.");
+
+  const lines = totals.methods.map((m) => {
+    const d = declared.get(m.paymentMethodId)!;
+    return { paymentMethodId: m.paymentMethodId, name: m.name, expected: m.expected, declared: d, difference: d - m.expected };
+  });
+  await tx.cashSessionCount.createMany({
+    data: lines.map((l) => ({
+      cashSessionId: session.id,
+      paymentMethodId: l.paymentMethodId,
+      expectedAmount: BigInt(l.expected),
+      declaredAmount: BigInt(l.declared),
+      difference: BigInt(l.difference),
+    })),
+  });
+  return { totals, lines };
+}
+
+/**
+ * Comptage d'une session clôturée automatiquement (personne n'avait compté le tiroir à 23 h 55) :
+ * un responsable saisit les montants réels ; il justifie l'écart éventuel et la session est validée.
+ * Contrôle à 2 personnes : on ne compte pas sa propre caisse (sauf administrateur général).
+ */
+export async function countSession(auth: AuthContext, id: string, rawInput: unknown, meta: RequestMeta) {
+  const input = closeCashSessionSchema.parse(rawInput);
+  await prisma.$transaction(async (tx) => {
+    const [locked] = await tx.$queryRaw<{ status: string; openedById: string; autoClosed: boolean }[]>`
+      SELECT s."status", s."openedById", s."autoClosed" FROM "cash_sessions" s
+      JOIN "cash_registers" r ON r."id" = s."cashRegisterId"
+      JOIN "branches" b ON b."id" = r."branchId"
+      WHERE s."id" = ${id}::uuid AND b."companyId" = ${auth.companyId}::uuid
+      FOR UPDATE OF s`;
+    if (!locked) throw notFound();
+    const already = await tx.cashSessionCount.count({ where: { cashSessionId: id } });
+    if (locked.status !== "CLOSED" || !locked.autoClosed || already > 0) {
+      throw new HttpError(409, "COUNT_NOT_EXPECTED", "Cette session n'attend pas de comptage (seules les clôtures automatiques non comptées).");
+    }
+    if (!auth.isSystemAdmin && locked.openedById === auth.userId) {
+      throw new HttpError(403, "SELF_VALIDATION", "Un autre responsable doit compter votre propre caisse.");
+    }
+    const session = await tx.cashSession.findUniqueOrThrow({ where: { id }, select: { openingFloat: true, cashRegister: { select: { name: true } } } });
+    const { totals, lines } = await saveCounts(tx, auth.companyId, { id, openingFloat: session.openingFloat }, input.counts);
+    const ecartTotal = lines.reduce((s, l) => s + l.difference, 0);
+    if (lines.some((l) => l.difference !== 0) && !input.note) {
+      throw new HttpError(400, "NOTE_REQUIRED", "Expliquez l'écart constaté dans la note.");
+    }
+    await tx.cashSession.update({
+      where: { id },
+      data: { status: "VALIDATED", validatedById: auth.userId, validatedAt: new Date(), validationNote: input.note ?? null },
+    });
+    await writeAudit(
+      {
+        companyId: auth.companyId,
+        userId: auth.userId,
+        action: "cash.count",
+        entityType: "CashSession",
+        entityId: id,
+        after: {
+          caisse: session.cashRegister.name,
+          ventes: totals.salesCount,
+          ecartTotal,
+          modes: lines.map((l) => ({ mode: l.name, attendu: l.expected, constate: l.declared, ecart: l.difference })),
+          note: input.note ?? null,
+        },
+        meta,
+      },
+      tx,
+    );
+  }, TX_OPTIONS);
+  return getSession(auth, id);
+}
+
 export async function validateSession(auth: AuthContext, id: string, rawInput: unknown, meta: RequestMeta) {
   const input = validateCashSessionSchema.parse(rawInput);
   await prisma.$transaction(async (tx) => {
     const session = await tx.cashSession.findFirst({
       where: { id, ...companyWhere(auth) },
-      select: { status: true, openedById: true, closedById: true, cashRegister: { select: { name: true } } },
+      select: { status: true, openedById: true, closedById: true, autoClosed: true, cashRegister: { select: { name: true } } },
     });
     if (!session) throw notFound();
+    if (session.status === "CLOSED" && session.autoClosed && (await tx.cashSessionCount.count({ where: { cashSessionId: id } })) === 0) {
+      throw new HttpError(409, "COUNT_REQUIRED", "Clôture automatique : saisissez d'abord le comptage de la caisse.");
+    }
     if (session.status !== "CLOSED") {
       throw new HttpError(409, "SESSION_NOT_CLOSED", session.status === "OPEN" ? "La session doit d'abord être clôturée." : "Cette clôture est déjà validée.");
     }

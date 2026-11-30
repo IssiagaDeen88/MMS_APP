@@ -1,5 +1,5 @@
 import { formatGnf } from "@micka/shared";
-import { AlertCircle, CheckCircle2, Landmark, Loader2, Lock, LockOpen, Settings } from "lucide-react";
+import { AlertCircle, CheckCircle2, Clock, Landmark, Loader2, Lock, LockOpen, MoonStar, Settings } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
@@ -15,12 +15,16 @@ import { useAuth } from "@/features/auth/auth-context";
 import { ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { useRegisters, useSessionMutations, type CashSession } from "./api";
+import { useCurrentSessionInfo, useRegisters, useSessionMutations, type CashSession } from "./api";
 
 const timeFormat = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
-export function SessionStatusBadge({ status }: { status: CashSession["status"] }) {
+/** Heure de la clôture automatique quotidienne des caisses (fixée côté serveur). */
+export const AUTO_CLOSE_LABEL = "23 h 55";
+
+export function SessionStatusBadge({ status, needsCount }: { status: CashSession["status"]; needsCount?: boolean }) {
   if (status === "OPEN") return <Badge variant="success">Ouverte</Badge>;
+  if (needsCount) return <Badge variant="warning">Clôture auto · à compter</Badge>;
   if (status === "CLOSED") return <Badge variant="warning">Écart à valider</Badge>;
   return <Badge variant="muted">Validée</Badge>;
 }
@@ -30,18 +34,34 @@ export function OpenSessionCard() {
   const { hasPermission } = useAuth();
   const registers = useRegisters();
   const { open } = useSessionMutations();
+  const info = useCurrentSessionInfo();
+  const dayOver = info.data?.cashDayOver ?? false;
+  const lastAuto = info.data?.lastAutoClosed ?? null;
   const [registerId, setRegisterId] = useState<string>("");
   const [float, setFloat] = useState<number | null>(0);
   const [error, setError] = useState<string | null>(null);
   const free = registers.data?.filter((r) => !r.openSession) ?? [];
   const selected = registerId || free[0]?.id || "";
 
+  const autoClosedNotice = lastAuto && (
+    <Alert className="border-warning/40 bg-warning/10">
+      <Clock className="text-amber-700" />
+      <span>
+        Votre session sur « {lastAuto.cashRegister} » a été clôturée automatiquement le {formatDateTime(lastAuto.closedAt)}. Un responsable comptera cette caisse.
+        {hasPermission("cash.open_close") && !dayOver && " Ouvrez une nouvelle session pour commencer la journée."}
+      </span>
+    </Alert>
+  );
+
   if (!hasPermission("cash.open_close")) {
     return (
-      <Alert>
-        <Lock />
-        <span>Aucune session de caisse ouverte à votre nom. Demandez à un responsable de vous donner le droit d'ouvrir une caisse.</span>
-      </Alert>
+      <div className="space-y-3">
+        {autoClosedNotice}
+        <Alert>
+          <Lock />
+          <span>Aucune session de caisse ouverte à votre nom. Demandez à un responsable de vous donner le droit d'ouvrir une caisse.</span>
+        </Alert>
+      </div>
     );
   }
 
@@ -59,72 +79,82 @@ export function OpenSessionCard() {
   }
 
   return (
-    <Card className="mx-auto max-w-lg p-6">
-      <div className="mb-5 flex items-center gap-3">
-        <div className="flex size-11 items-center justify-center rounded-xl bg-secondary text-primary">
-          <LockOpen className="size-6" />
+    <div className="mx-auto max-w-lg space-y-3">
+      {autoClosedNotice}
+      <Card className="p-6">
+        <div className="mb-5 flex items-center gap-3">
+          <div className="flex size-11 items-center justify-center rounded-xl bg-secondary text-primary">
+            <LockOpen className="size-6" />
+          </div>
+          <div>
+            <h2 className="text-lg font-semibold">Ouvrir la caisse</h2>
+            <p className="text-sm text-muted-foreground">
+              Toutes vos ventes seront rattachées à cette session jusqu'à sa clôture (automatique à {AUTO_CLOSE_LABEL} chaque soir).
+            </p>
+          </div>
         </div>
-        <div>
-          <h2 className="text-lg font-semibold">Ouvrir la caisse</h2>
-          <p className="text-sm text-muted-foreground">Toutes vos ventes seront rattachées à cette session jusqu'à sa clôture.</p>
-        </div>
-      </div>
-      {registers.isLoading ? (
-        <div className="flex justify-center py-6 text-muted-foreground">
-          <Loader2 className="animate-spin" />
-        </div>
-      ) : (registers.data?.length ?? 0) === 0 ? (
-        <Alert>
-          <Settings />
-          <span>
-            Aucune caisse n'est configurée.{" "}
-            {hasPermission("settings.update") ? (
-              <Link to="/parametres" className="font-medium text-primary underline">
-                Créez-en une dans les Paramètres
-              </Link>
-            ) : (
-              "Demandez à l'administrateur d'en créer une dans les Paramètres."
+        {dayOver ? (
+          <Alert>
+            <MoonStar />
+            <span>Les caisses sont clôturées automatiquement à {AUTO_CLOSE_LABEL}. Vous pourrez ouvrir une nouvelle session à partir de minuit.</span>
+          </Alert>
+        ) : registers.isLoading ? (
+          <div className="flex justify-center py-6 text-muted-foreground">
+            <Loader2 className="animate-spin" />
+          </div>
+        ) : (registers.data?.length ?? 0) === 0 ? (
+          <Alert>
+            <Settings />
+            <span>
+              Aucune caisse n'est configurée.{" "}
+              {hasPermission("settings.update") ? (
+                <Link to="/parametres" className="font-medium text-primary underline">
+                  Créez-en une dans les Paramètres
+                </Link>
+              ) : (
+                "Demandez à l'administrateur d'en créer une dans les Paramètres."
+              )}
+              .
+            </span>
+          </Alert>
+        ) : (
+          <form onSubmit={submit} className="space-y-4" noValidate>
+            {error && (
+              <Alert variant="destructive">
+                <AlertCircle />
+                <span>{error}</span>
+              </Alert>
             )}
-            .
-          </span>
-        </Alert>
-      ) : (
-        <form onSubmit={submit} className="space-y-4" noValidate>
-          {error && (
-            <Alert variant="destructive">
-              <AlertCircle />
-              <span>{error}</span>
-            </Alert>
-          )}
-          <fieldset className="space-y-2">
-            <legend className="mb-2 text-sm font-medium">Caisse</legend>
-            {registers.data!.map((r) => (
-              <label
-                key={r.id}
-                className={cn(
-                  "flex cursor-pointer items-center justify-between rounded-lg border p-3 text-sm",
-                  r.openSession ? "cursor-not-allowed opacity-60" : selected === r.id && "border-primary ring-1 ring-primary",
-                )}
-              >
-                <span className="flex items-center gap-2">
-                  <input type="radio" name="register" value={r.id} disabled={!!r.openSession} checked={selected === r.id} onChange={() => setRegisterId(r.id)} className="accent-primary" />
-                  <Landmark className="size-4 text-muted-foreground" />
-                  <span className="font-medium">{r.name}</span>
-                </span>
-                {r.openSession && <span className="text-xs text-muted-foreground">Ouverte par {r.openSession.openedBy.fullName}</span>}
-              </label>
-            ))}
-          </fieldset>
-          <Field id="opening-float" label="Fond de caisse (espèces)" hint="Les espèces présentes dans le tiroir au moment de l'ouverture.">
-            <GnfInput id="opening-float" value={float} onChange={setFloat} />
-          </Field>
-          <Button type="submit" className="w-full" disabled={open.isPending || free.length === 0}>
-            {open.isPending ? <Loader2 className="animate-spin" /> : <LockOpen />}
-            Ouvrir la caisse
-          </Button>
-        </form>
-      )}
-    </Card>
+            <fieldset className="space-y-2">
+              <legend className="mb-2 text-sm font-medium">Caisse</legend>
+              {registers.data!.map((r) => (
+                <label
+                  key={r.id}
+                  className={cn(
+                    "flex cursor-pointer items-center justify-between rounded-lg border p-3 text-sm",
+                    r.openSession ? "cursor-not-allowed opacity-60" : selected === r.id && "border-primary ring-1 ring-primary",
+                  )}
+                >
+                  <span className="flex items-center gap-2">
+                    <input type="radio" name="register" value={r.id} disabled={!!r.openSession} checked={selected === r.id} onChange={() => setRegisterId(r.id)} className="accent-primary" />
+                    <Landmark className="size-4 text-muted-foreground" />
+                    <span className="font-medium">{r.name}</span>
+                  </span>
+                  {r.openSession && <span className="text-xs text-muted-foreground">Ouverte par {r.openSession.openedBy.fullName}</span>}
+                </label>
+              ))}
+            </fieldset>
+            <Field id="opening-float" label="Fond de caisse (espèces)" hint="Les espèces présentes dans le tiroir au moment de l'ouverture.">
+              <GnfInput id="opening-float" value={float} onChange={setFloat} />
+            </Field>
+            <Button type="submit" className="w-full" disabled={open.isPending || free.length === 0}>
+              {open.isPending ? <Loader2 className="animate-spin" /> : <LockOpen />}
+              Ouvrir la caisse
+            </Button>
+          </form>
+        )}
+      </Card>
+    </div>
   );
 }
 
@@ -138,7 +168,9 @@ export function SessionBar({ session, onClose }: { session: CashSession; onClose
           <span className="size-2 rounded-full bg-success" />
           {session.cashRegister.name}
         </span>
-        <span className="text-muted-foreground">ouverte à {timeFormat.format(new Date(session.openedAt))}</span>
+        <span className="text-muted-foreground">
+          ouverte à {timeFormat.format(new Date(session.openedAt))} · clôture auto à {AUTO_CLOSE_LABEL}
+        </span>
         <span>
           {session.salesCount} vente{session.salesCount > 1 ? "s" : ""} · <strong>{formatGnf(session.salesTotal)}</strong>
         </span>
@@ -153,9 +185,14 @@ export function SessionBar({ session, onClose }: { session: CashSession; onClose
   );
 }
 
-/** Clôture : montant constaté par mode, écart calculé en direct. */
-export function CloseSessionDialog({ session, onClose }: { session: CashSession; onClose: () => void }) {
-  const { close } = useSessionMutations();
+/**
+ * Clôture : montant constaté par mode, écart calculé en direct.
+ * Mode « count » : comptage par un responsable d'une session clôturée automatiquement (validée dans la foulée).
+ */
+export function CloseSessionDialog({ session, onClose, mode = "close" }: { session: CashSession; onClose: () => void; mode?: "close" | "count" }) {
+  const { close: closeMutation, count } = useSessionMutations();
+  const close = mode === "count" ? count : closeMutation;
+  const counting = mode === "count";
   const [declared, setDeclared] = useState<Record<string, number | null>>({});
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -170,21 +207,24 @@ export function CloseSessionDialog({ session, onClose }: { session: CashSession;
   async function submit() {
     setError(null);
     if (!complete) return setError("Saisissez le montant constaté pour chaque mode (0 s'il n'y a rien).");
-    if (totalDiff !== 0 && !note.trim()) return setError("Expliquez l'écart dans la note : un responsable devra le valider.");
+    if (totalDiff !== 0 && !note.trim()) return setError(counting ? "Expliquez l'écart dans la note." : "Expliquez l'écart dans la note : un responsable devra le valider.");
     try {
       const result = await close.mutateAsync({ id: session.id, counts: lines.map((l) => ({ paymentMethodId: l.paymentMethodId, declaredAmount: l.value! })), note: note.trim() || null });
-      toast.success(result.status === "VALIDATED" ? "Caisse clôturée, sans écart." : "Caisse clôturée : l'écart doit être validé par un responsable.");
+      toast.success(
+        counting ? "Comptage enregistré : session validée." : result.status === "VALIDATED" ? "Caisse clôturée, sans écart." : "Caisse clôturée : l'écart doit être validé par un responsable.",
+      );
       onClose();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Clôture impossible.");
+      setError(err instanceof ApiError ? err.message : counting ? "Comptage impossible." : "Clôture impossible.");
     }
   }
 
   return (
     <Dialog open onOpenChange={(o) => !o && !close.isPending && onClose()}>
       <DialogContent className="max-h-[92vh] max-w-2xl grid-cols-[minmax(0,1fr)] overflow-y-auto">
-        <DialogTitle>Clôturer « {session.cashRegister.name} »</DialogTitle>
+        <DialogTitle>{counting ? `Compter « ${session.cashRegister.name} »` : `Clôturer « ${session.cashRegister.name} »`}</DialogTitle>
         <DialogDescription>
+          {counting && `Session de ${session.openedBy.fullName}, clôturée automatiquement le ${formatDateTime(session.closedAt)}. `}
           Comptez ce qui se trouve réellement dans chaque mode (espèces du tiroir, solde affiché sur le téléphone Orange Money…). Ouverte le {formatDateTime(session.openedAt)} ·{" "}
           {session.salesCount} vente(s).
         </DialogDescription>
@@ -226,7 +266,11 @@ export function CloseSessionDialog({ session, onClose }: { session: CashSession;
         {complete && (
           <div className={cn("flex items-center gap-2 rounded-lg p-3 text-sm", totalDiff === 0 ? "bg-success/10 text-green-800" : "bg-destructive/10 text-destructive")}>
             {totalDiff === 0 ? <CheckCircle2 className="size-4" /> : <AlertCircle className="size-4" />}
-            {totalDiff === 0 ? "Aucun écart : la clôture sera validée directement." : `Écart total ${totalDiff > 0 ? "+" : ""}${formatGnf(totalDiff)} : un responsable devra le valider.`}
+            {totalDiff === 0
+              ? "Aucun écart : la clôture sera validée directement."
+              : counting
+                ? `Écart total ${totalDiff > 0 ? "+" : ""}${formatGnf(totalDiff)} : justifiez-le ; la session sera validée avec votre nom.`
+                : `Écart total ${totalDiff > 0 ? "+" : ""}${formatGnf(totalDiff)} : un responsable devra le valider.`}
           </div>
         )}
         <Field id="close-note" label={totalDiff !== 0 ? "Explication de l'écart (obligatoire)" : "Note (facultative)"}>
@@ -237,8 +281,8 @@ export function CloseSessionDialog({ session, onClose }: { session: CashSession;
             Annuler
           </Button>
           <Button onClick={submit} disabled={close.isPending}>
-            {close.isPending ? <Loader2 className="animate-spin" /> : <Lock />}
-            Clôturer la caisse
+            {close.isPending ? <Loader2 className="animate-spin" /> : counting ? <CheckCircle2 /> : <Lock />}
+            {counting ? "Enregistrer le comptage" : "Clôturer la caisse"}
           </Button>
         </div>
       </DialogContent>
