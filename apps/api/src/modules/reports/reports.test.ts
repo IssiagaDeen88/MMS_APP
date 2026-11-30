@@ -156,6 +156,8 @@ describe("Rapports de stock", () => {
     expect(ws.getRow(header + 1).getCell(7).value).toBe(93000);
     expect(ws.getRow(header + 4).getCell(1).value).toBe("Total");
     expect(ws.getRow(header + 4).getCell(7).value).toBe(318000);
+    // Logo (par défaut tant que l'entreprise n'a pas envoyé le sien) en haut à gauche.
+    expect(ws.getImages()).toHaveLength(1);
 
     const audit = await prisma.auditLog.findMany({ where: { action: "report.export" }, orderBy: { createdAt: "asc" } });
     expect(audit).toHaveLength(3);

@@ -1,8 +1,7 @@
 import { formatGnf } from "@micka/shared";
-import { Loader2, Printer } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { useParams } from "react-router";
-import { Button } from "@/components/ui/button";
+import { A4Sheet, PrintLogo, PrintShell } from "@/components/print-kit";
 import { formatPhone } from "@/features/partners/config";
 import { useGoodsReceipt, usePurchaseOrder, type PurchaseCompany, type SupplierRef } from "./api";
 import { dateOnly, qty } from "./purchase-bits";
@@ -68,28 +67,10 @@ function ReceiptPrint({ id }: { id: string }) {
 }
 
 function Shell({ title, error, children }: { title: string | undefined; error: boolean; children: ReactNode }) {
-  const [printed, setPrinted] = useState(false);
-  useEffect(() => {
-    document.title = title ?? "Impression";
-    if (!title || printed) return;
-    setPrinted(true);
-    const timer = setTimeout(() => window.print(), 600);
-    return () => clearTimeout(timer);
-  }, [title, printed]);
-  if (!title) {
-    return <div className="flex items-center justify-center gap-3 py-16 text-muted-foreground">{error ? "Document introuvable." : <Loader2 className="size-5 animate-spin" />}</div>;
-  }
   return (
-    <div className="min-h-screen bg-muted/40 print:bg-white">
-      <style>{"@page { size: A4; margin: 14mm; }"}</style>
-      <div className="flex justify-center border-b bg-card p-3 print:hidden">
-        <Button size="sm" onClick={() => window.print()}>
-          <Printer />
-          Imprimer
-        </Button>
-      </div>
-      <div className="flex justify-center p-6 print:block print:p-0">{children}</div>
-    </div>
+    <PrintShell title={title} error={error} page="a4">
+      {children}
+    </PrintShell>
   );
 }
 
@@ -109,10 +90,10 @@ function Sheet({
   children: ReactNode;
 }) {
   return (
-    <div className="min-h-[297mm] w-[210mm] bg-white p-[14mm] text-[12px] text-black shadow print:min-h-0 print:w-auto print:p-0 print:shadow-none">
+    <A4Sheet>
       <div className="flex items-start justify-between gap-6">
         <div>
-          {company.logoUrl && <img src={company.logoUrl} alt="" className="mb-2 max-h-20 max-w-48 object-contain" />}
+          <PrintLogo url={company.logoUrl} variant="a4" />
           <p className="text-base font-bold">{company.legalName || company.name}</p>
           {company.address && <p>{company.address}</p>}
           {company.phone && <p>Tél. {company.phone}</p>}
@@ -138,7 +119,7 @@ function Sheet({
       </div>
       {children}
       {company.invoiceFooter && <p className="mt-10 border-t border-gray-300 pt-3 text-center text-[11px] whitespace-pre-line text-gray-600">{company.invoiceFooter}</p>}
-    </div>
+    </A4Sheet>
   );
 }
 

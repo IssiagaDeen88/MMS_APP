@@ -5,6 +5,7 @@ import { prisma } from "../../lib/prisma.js";
 import type { AuthContext } from "../../types/express.js";
 import { renderPdf } from "./render-pdf.js";
 import { renderXlsx } from "./render-xlsx.js";
+import { reportLogo } from "./report-layout.js";
 import { salesByPeriodReport, salesByProductReport, salesJournalReport, salesPaymentsReport } from "./sales-reports.js";
 import { stockAlertsReport, stockMovementsReport, stockValuationReport } from "./stock-reports.js";
 
@@ -64,11 +65,12 @@ export async function getReport(auth: AuthContext, key: string, rawQuery: Record
   const day = report.generatedAt.slice(0, 10);
   const filename = `${REPORTS[key].file}-${day}.${format}`;
   let data: Buffer;
+  const stored = await prisma.companyLogo.findUnique({ where: { companyId: auth.companyId }, select: { data: true, mimeType: true } });
+  const logo = reportLogo(stored && { data: Buffer.from(stored.data), mimeType: stored.mimeType });
   if (format === "pdf") {
-    const logo = await prisma.companyLogo.findUnique({ where: { companyId: auth.companyId }, select: { data: true, mimeType: true } });
-    data = await renderPdf(report, logo && { data: Buffer.from(logo.data), mimeType: logo.mimeType });
+    data = await renderPdf(report, logo);
   } else {
-    data = await renderXlsx(report);
+    data = await renderXlsx(report, logo);
   }
 
   await writeAudit({

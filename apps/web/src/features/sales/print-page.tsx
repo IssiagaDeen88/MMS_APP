@@ -1,7 +1,7 @@
 import { formatGnf } from "@micka/shared";
-import { Loader2, Printer } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { useParams, useSearchParams } from "react-router";
+import { A4Sheet, PrintLogo, PrintShell } from "@/components/print-kit";
 import { Button } from "@/components/ui/button";
 import { formatPhone } from "@/features/partners/config";
 import { formatDateTime } from "@/lib/format";
@@ -17,7 +17,8 @@ const TITLES: Record<Kind, string> = { vente: "Facture", avoir: "Avoir", recu: "
 /**
  * Impression depuis le navigateur (aucun pilote particulier) : ticket 58 / 80 mm ou format A4.
  * /impression/vente/:id, /impression/avoir/:id, /impression/recu/:id, /impression/devis/:id
- * La page s'ouvre dans un nouvel onglet et lance l'impression dès qu'elle est prête.
+ * La page s'ouvre dans un nouvel onglet et lance l'impression dès qu'elle est prête (logo chargé, orientation
+ * choisie : voir PrintShell).
  */
 export function PrintPage() {
   const { kind = "vente", id = "" } = useParams();
@@ -83,20 +84,7 @@ function Shell({
   const [params, setParams] = useSearchParams();
   const format = (params.get("format") as "ticket" | "a4" | null) ?? defaultFormat;
   const width = params.get("largeur") === "58" ? 58 : 80;
-  const [printed, setPrinted] = useState(false);
-
-  useEffect(() => {
-    document.title = number ? `${TITLES[kind]} ${number}` : "Impression";
-    if (!ready || printed || params.get("auto") === "0") return;
-    setPrinted(true);
-    // Laisse le temps au logo de se charger avant d'ouvrir la fenêtre d'impression.
-    const timer = setTimeout(() => window.print(), 600);
-    return () => clearTimeout(timer);
-  }, [ready, printed, number, kind, params]);
-
-  if (!ready) {
-    return <div className="flex items-center justify-center gap-3 py-16 text-muted-foreground">{error ? "Document introuvable." : <Loader2 className="size-5 animate-spin" />}</div>;
-  }
+  // Changer de format désactive la réimpression automatique.
   const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(params);
     next.set(key, value);
@@ -105,33 +93,34 @@ function Shell({
   };
 
   return (
-    <div className="min-h-screen bg-muted/40 print:bg-white">
-      <style>{format === "a4" ? "@page { size: A4; margin: 14mm; }" : `@page { size: ${width}mm auto; margin: 2mm; }`}</style>
-      <div className="flex flex-wrap items-center justify-center gap-2 border-b bg-card p-3 print:hidden">
-        <Button variant={format === "ticket" ? "default" : "outline"} size="sm" onClick={() => setParam("format", "ticket")}>
-          Ticket
-        </Button>
-        <Button variant={format === "a4" ? "default" : "outline"} size="sm" onClick={() => setParam("format", "a4")}>
-          {TITLES[kind]} A4
-        </Button>
-        {format === "ticket" && (
-          <>
-            <span className="mx-2 h-5 w-px bg-border" />
-            {[58, 80].map((w) => (
-              <Button key={w} variant={width === w ? "secondary" : "ghost"} size="sm" onClick={() => setParam("largeur", String(w))}>
-                {w} mm
-              </Button>
-            ))}
-          </>
-        )}
-        <span className="mx-2 h-5 w-px bg-border" />
-        <Button size="sm" onClick={() => window.print()}>
-          <Printer />
-          Imprimer
-        </Button>
-      </div>
-      <div className="flex justify-center p-6 print:block print:p-0">{children(format, width)}</div>
-    </div>
+    <PrintShell
+      title={ready ? (number ? `${TITLES[kind]} ${number}` : TITLES[kind]) : undefined}
+      error={error}
+      page={format === "a4" ? "a4" : width}
+      autoPrint={params.get("auto") !== "0"}
+      toolbar={
+        <>
+          <Button variant={format === "ticket" ? "default" : "outline"} size="sm" onClick={() => setParam("format", "ticket")}>
+            Ticket
+          </Button>
+          <Button variant={format === "a4" ? "default" : "outline"} size="sm" onClick={() => setParam("format", "a4")}>
+            {TITLES[kind]} A4
+          </Button>
+          {format === "ticket" && (
+            <>
+              <span className="mx-2 h-5 w-px bg-border" />
+              {[58, 80].map((w) => (
+                <Button key={w} variant={width === w ? "secondary" : "ghost"} size="sm" onClick={() => setParam("largeur", String(w))}>
+                  {w} mm
+                </Button>
+              ))}
+            </>
+          )}
+        </>
+      }
+    >
+      {ready && children(format, width)}
+    </PrintShell>
   );
 }
 
@@ -143,7 +132,7 @@ function TicketFrame({ width, company, children }: { width: number; company: Com
   return (
     <div className="bg-white p-2 font-mono text-[11px] leading-snug text-black shadow print:shadow-none" style={{ width: `${width - 4}mm` }}>
       <div className="text-center">
-        {company.logoUrl && <img src={company.logoUrl} alt="" className="mx-auto mb-1 max-h-14 object-contain grayscale" />}
+        <PrintLogo url={company.logoUrl} variant="ticket" />
         <p className="text-[13px] font-bold">{company.name}</p>
         {company.address && <p>{company.address}</p>}
         {company.phone && <p>Tél. {company.phone}</p>}
@@ -167,10 +156,10 @@ const Row = ({ label, value, bold }: { label: string; value: string; bold?: bool
 
 function A4Frame({ company, title, number, meta, party, children }: { company: CompanyPrint; title: string; number: string; meta: ReactNode; party: ReactNode; children: ReactNode }) {
   return (
-    <div className="min-h-[297mm] w-[210mm] bg-white p-[14mm] text-[12px] text-black shadow print:min-h-0 print:w-auto print:p-0 print:shadow-none">
+    <A4Sheet>
       <div className="flex items-start justify-between gap-6">
         <div>
-          {company.logoUrl && <img src={company.logoUrl} alt="" className="mb-2 max-h-20 max-w-48 object-contain" />}
+          <PrintLogo url={company.logoUrl} variant="a4" />
           <p className="text-base font-bold">{company.legalName || company.name}</p>
           {company.address && <p>{company.address}</p>}
           {company.phone && <p>Tél. {company.phone}</p>}
@@ -189,7 +178,7 @@ function A4Frame({ company, title, number, meta, party, children }: { company: C
       </div>
       {children}
       {company.invoiceFooter && <p className="mt-10 border-t border-gray-300 pt-3 text-center text-[11px] whitespace-pre-line text-gray-600">{company.invoiceFooter}</p>}
-    </div>
+    </A4Sheet>
   );
 }
 

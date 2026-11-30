@@ -5,16 +5,31 @@ import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DEFAULT_LOGO } from "@/lib/brand";
 import { applyApiErrors } from "@/lib/form-errors";
 import { useRemoveLogo, useUpdateSettings, useUploadLogo, type Settings } from "./api";
 import { Field, SaveButton, Section } from "@/components/form-section";
 
-const DEFAULT_LOGO = "/brand/logo-mms-compact.webp";
 const ACCEPTED = ["image/png", "image/jpeg", "image/webp"];
 const MAX_BYTES = 500 * 1024;
 
 const FIELDS = ["name", "legalName", "nif", "rccm", "address", "phone", "email"] as const;
 type IdentityForm = Record<(typeof FIELDS)[number], string>;
+
+/** PNG et JPEG passent tels quels ; les autres formats (WebP) sont convertis en PNG, 800 px au plus. */
+async function toPrintableImage(file: File): Promise<File> {
+  if (file.type === "image/png" || file.type === "image/jpeg") return file;
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 800 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) throw new Error("Conversion de l'image impossible : essayez avec un fichier PNG ou JPEG.");
+  return new File([blob], `${file.name.replace(/\.[^.]+$/, "")}.png`, { type: "image/png" });
+}
 
 function LogoSection({ settings, editable }: { settings: Settings; editable: boolean }) {
   const upload = useUploadLogo();
@@ -26,9 +41,11 @@ function LogoSection({ settings, editable }: { settings: Settings; editable: boo
     setError(null);
     if (!file) return;
     if (!ACCEPTED.includes(file.type)) return setError("Choisissez une image PNG, JPEG ou WebP.");
-    if (file.size > MAX_BYTES) return setError(`Image trop lourde (${Math.round(file.size / 1024)} Ko) : 500 Ko maximum.`);
     try {
-      await upload.mutateAsync(file);
+      // Les rapports PDF n'acceptent que PNG et JPEG : un WebP est converti en PNG avant l'envoi.
+      const image = await toPrintableImage(file);
+      if (image.size > MAX_BYTES) return setError(`Image trop lourde (${Math.round(image.size / 1024)} Ko) : 500 Ko maximum.`);
+      await upload.mutateAsync(image);
       toast.success("Logo enregistré.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Envoi du logo impossible.");

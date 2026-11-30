@@ -15,10 +15,10 @@ import {
 import { COMPANY_ICON, visibleNavItems } from "@/config/navigation";
 import { useAuth, useMe } from "@/features/auth/auth-context";
 import { INACTIVITY_TIMEOUT_MS, useInactivityLogout } from "@/features/auth/use-inactivity-logout";
+import { DEFAULT_LOGO } from "@/lib/brand";
 import { cn, initials } from "@/lib/utils";
 
 /** Logo par défaut (identité Micka Multi-Services), remplacé par celui des paramètres s'il est défini. */
-export const DEFAULT_LOGO = "/brand/logo-mms-compact.webp";
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { hasModule } = useAuth();

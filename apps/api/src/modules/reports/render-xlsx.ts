@@ -1,10 +1,12 @@
 import type { ReportData, ReportValueType } from "@micka/shared";
 import ExcelJS from "exceljs";
 import { formatReportDateTime, formatReportValue } from "./format.js";
+import { needsLandscape, type ReportLogo } from "./report-layout.js";
 
 /**
  * Rapport → classeur Excel (.xlsx) : en-tête (entreprise, titre, filtres, chiffres clés), puis le tableau
  * avec de vrais nombres (additionnables, triables), en-têtes figés et filtres automatiques, ligne de total.
+ * Logo de l'entreprise en haut ; impression en paysage quand le tableau est large (même règle que le PDF).
  */
 
 const NUMBER_FORMATS: Partial<Record<ReportValueType, string>> = {
@@ -33,12 +35,12 @@ function cellValue(type: ReportValueType, value: string | number | null): ExcelJ
 /** Nom d'onglet valide : 31 caractères, sans : \ / ? * [ ]. */
 const sheetName = (title: string) => title.replace(/[:\\/?*[\]]/g, " ").slice(0, 31);
 
-export async function renderXlsx(report: ReportData): Promise<Buffer> {
+export async function renderXlsx(report: ReportData, logo?: ReportLogo | null): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = report.company.name;
   wb.created = new Date(report.generatedAt);
   const ws = wb.addWorksheet(sheetName(report.title), {
-    pageSetup: { paperSize: 9, orientation: report.columns.length > 7 ? "landscape" : "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+    pageSetup: { paperSize: 9, orientation: needsLandscape(report) ? "landscape" : "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
     headerFooter: { oddFooter: `&L${report.title}&RPage &P / &N` },
   });
 
@@ -50,6 +52,14 @@ export async function renderXlsx(report: ReportData): Promise<Buffer> {
     return row;
   };
 
+  if (logo) {
+    // Une ligne haute porte le logo (60 px de haut, proportions conservées).
+    const height = 60;
+    const width = Math.round((logo.width / logo.height) * height);
+    const image = wb.addImage({ buffer: logo.data as unknown as ExcelJS.Buffer, extension: logo.mimeType === "image/png" ? "png" : "jpeg" });
+    ws.addRow([]).height = 50;
+    ws.addImage(image, { tl: { col: 0, row: 0 }, ext: { width, height }, editAs: "oneCell" });
+  }
   line(report.company.name, { bold: true, size: 12 });
   const contact = [report.company.address, report.company.phone, report.company.email].filter(Boolean).join(" · ");
   if (contact) line(contact, { color: { argb: "FF6B7280" } });

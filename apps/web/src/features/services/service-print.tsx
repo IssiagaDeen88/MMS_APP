@@ -1,7 +1,6 @@
 import { formatGnf } from "@micka/shared";
-import { Loader2, Printer } from "lucide-react";
-import { useEffect, useState } from "react";
 import { useParams, useSearchParams } from "react-router";
+import { A4Sheet, PrintLogo, PrintShell } from "@/components/print-kit";
 import { Button } from "@/components/ui/button";
 import { formatPhone } from "@/features/partners/config";
 import { formatDateTime } from "@/lib/format";
@@ -18,19 +17,6 @@ export function ServicePrintPage() {
   const q = useServiceOrder(id);
   const format = params.get("format") === "a4" ? "a4" : "ticket";
   const width = params.get("largeur") === "58" ? 58 : 80;
-  const [printed, setPrinted] = useState(false);
-
-  useEffect(() => {
-    document.title = q.data ? `Prestation ${q.data.number}` : "Impression";
-    if (!q.data || printed || params.get("auto") === "0") return;
-    setPrinted(true);
-    const timer = setTimeout(() => window.print(), 600);
-    return () => clearTimeout(timer);
-  }, [q.data, printed, params]);
-
-  if (!q.data) {
-    return <div className="flex items-center justify-center gap-3 py-16 text-muted-foreground">{q.isError ? "Document introuvable." : <Loader2 className="size-5 animate-spin" />}</div>;
-  }
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params);
     next.set(key, value);
@@ -39,28 +25,30 @@ export function ServicePrintPage() {
   };
 
   return (
-    <div className="min-h-screen bg-muted/40 print:bg-white">
-      <style>{format === "a4" ? "@page { size: A4; margin: 14mm; }" : `@page { size: ${width}mm auto; margin: 2mm; }`}</style>
-      <div className="flex flex-wrap items-center justify-center gap-2 border-b bg-card p-3 print:hidden">
-        <Button variant={format === "ticket" ? "default" : "outline"} size="sm" onClick={() => set("format", "ticket")}>
-          Ticket
-        </Button>
-        <Button variant={format === "a4" ? "default" : "outline"} size="sm" onClick={() => set("format", "a4")}>
-          A4
-        </Button>
-        {format === "ticket" &&
-          [58, 80].map((w) => (
-            <Button key={w} variant={width === w ? "secondary" : "ghost"} size="sm" onClick={() => set("largeur", String(w))}>
-              {w} mm
-            </Button>
-          ))}
-        <Button size="sm" onClick={() => window.print()}>
-          <Printer />
-          Imprimer
-        </Button>
-      </div>
-      <div className="flex justify-center p-6 print:block print:p-0">{format === "a4" ? <A4 o={q.data} /> : <Ticket o={q.data} width={width} />}</div>
-    </div>
+    <PrintShell
+      title={q.data ? `Prestation ${q.data.number}` : undefined}
+      error={q.isError}
+      page={format === "a4" ? "a4" : width}
+      autoPrint={params.get("auto") !== "0"}
+      toolbar={
+        <>
+          <Button variant={format === "ticket" ? "default" : "outline"} size="sm" onClick={() => set("format", "ticket")}>
+            Ticket
+          </Button>
+          <Button variant={format === "a4" ? "default" : "outline"} size="sm" onClick={() => set("format", "a4")}>
+            A4
+          </Button>
+          {format === "ticket" &&
+            [58, 80].map((w) => (
+              <Button key={w} variant={width === w ? "secondary" : "ghost"} size="sm" onClick={() => set("largeur", String(w))}>
+                {w} mm
+              </Button>
+            ))}
+        </>
+      }
+    >
+      {q.data && (format === "a4" ? <A4 o={q.data} /> : <Ticket o={q.data} width={width} />)}
+    </PrintShell>
   );
 }
 
@@ -69,7 +57,7 @@ function Ticket({ o, width }: { o: ServiceOrder; width: number }) {
   return (
     <div className="bg-white p-2 font-mono text-[11px] leading-snug text-black shadow print:shadow-none" style={{ width: `${width - 4}mm` }}>
       <div className="text-center">
-        {o.company.logoUrl && <img src={o.company.logoUrl} alt="" className="mx-auto mb-1 max-h-14 object-contain grayscale" />}
+        <PrintLogo url={o.company.logoUrl} variant="ticket" />
         <p className="text-[13px] font-bold">{o.company.name}</p>
         {o.company.address && <p>{o.company.address}</p>}
         {o.company.phone && <p>Tél. {o.company.phone}</p>}
@@ -107,10 +95,10 @@ function Row({ label, value, bold }: { label: string; value: string; bold?: bool
 function A4({ o }: { o: ServiceOrder }) {
   const c = o.company;
   return (
-    <div className="min-h-[297mm] w-[210mm] bg-white p-[14mm] text-[12px] text-black shadow print:min-h-0 print:w-auto print:p-0 print:shadow-none">
+    <A4Sheet>
       <div className="flex items-start justify-between gap-6">
         <div>
-          {c.logoUrl && <img src={c.logoUrl} alt="" className="mb-2 max-h-20 max-w-48 object-contain" />}
+          <PrintLogo url={c.logoUrl} variant="a4" />
           <p className="text-base font-bold">{c.legalName || c.name}</p>
           {c.address && <p>{c.address}</p>}
           {c.phone && <p>Tél. {c.phone}</p>}
@@ -158,6 +146,6 @@ function A4({ o }: { o: ServiceOrder }) {
         </div>
       </div>
       {c.invoiceFooter && <p className="mt-10 border-t border-gray-300 pt-3 text-center text-[11px] whitespace-pre-line text-gray-600">{c.invoiceFooter}</p>}
-    </div>
+    </A4Sheet>
   );
 }

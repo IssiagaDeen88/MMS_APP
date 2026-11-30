@@ -1,11 +1,12 @@
 import { createRequire } from "node:module";
 import type { ReportData, ReportValueType } from "@micka/shared";
 import { formatReportDateTime, formatReportValue } from "./format.js";
+import { needsLandscape, pdfFontSize, type ReportLogo } from "./report-layout.js";
 
 /**
  * Rapport → PDF A4 (pdfmake, polices Roboto embarquées) : en-tête de l'entreprise, titre, filtres,
  * chiffres clés, tableau dont l'en-tête se répète sur chaque page, ligne de total, « Page x / y ».
- * Paysage au-delà de 7 colonnes.
+ * Paysage automatique quand le tableau ne tient pas en largeur (en-têtes longs, nombreuses colonnes).
  */
 
 interface PdfMake {
@@ -33,10 +34,10 @@ const ZEBRA = "#f6f8f6";
 /** Montants et quantités à droite ; textes et dates à gauche. */
 const isNumeric = (type: ReportValueType) => type === "money" || type === "quantity" || type === "count";
 
-export async function renderPdf(report: ReportData, logo?: { data: Buffer; mimeType: string } | null): Promise<Buffer> {
-  const landscape = report.columns.length > 7;
-  const fontSize = report.columns.length > 9 ? 7 : 8;
-  const logoUrl = logo && /^image\/(png|jpe?g)$/.test(logo.mimeType) ? `data:${logo.mimeType};base64,${logo.data.toString("base64")}` : null;
+export async function renderPdf(report: ReportData, logo?: ReportLogo | null): Promise<Buffer> {
+  const landscape = needsLandscape(report);
+  const fontSize = pdfFontSize(report);
+  const logoUrl = logo ? `data:${logo.mimeType};base64,${logo.data.toString("base64")}` : null;
 
   const contact = [report.company.address, report.company.phone, report.company.email].filter(Boolean).join(" · ");
   const legal = [report.company.nif && `NIF ${report.company.nif}`, report.company.rccm && `RCCM ${report.company.rccm}`].filter(Boolean).join(" · ");
@@ -66,7 +67,10 @@ export async function renderPdf(report: ReportData, logo?: { data: Buffer; mimeT
       ? {
           table: {
             headerRows: 1,
-            widths: report.columns.map((c) => (isNumeric(c.type) ? "auto" : c.width && c.width > 1 ? "*" : "auto")),
+            // Une colonne large (désignation, client…) prend la place libre ; sinon le tableau occupe toute la largeur.
+            widths: report.columns.some((c) => c.width && c.width > 1)
+              ? report.columns.map((c) => (!isNumeric(c.type) && c.width && c.width > 1 ? "*" : "auto"))
+              : report.columns.map(() => "*"),
             body: [headerRow, ...bodyRows, ...(totalRow ? [totalRow] : [])],
             dontBreakRows: true,
           },
@@ -114,7 +118,7 @@ export async function renderPdf(report: ReportData, logo?: { data: Buffer; mimeT
     content: [
       {
         columns: [
-          ...(logoUrl ? [{ image: logoUrl, fit: [110, 42], width: 120 }] : []),
+          ...(logoUrl ? [{ image: logoUrl, fit: [130, 52], width: 135 }] : []),
           {
             width: "*",
             stack: [
