@@ -80,6 +80,7 @@ export const PERMISSIONS = {
   "customers.view": { module: "customers", label: "Consulter les clients" },
   "customers.create": { module: "customers", label: "Créer un client" },
   "customers.update": { module: "customers", label: "Modifier un client" },
+  "customers.credit_limit": { module: "customers", label: "Modifier le plafond de crédit d'un client", sensitive: true },
   "customers.delete": { module: "customers", label: "Archiver un client", sensitive: true },
   "customers.export": { module: "customers", label: "Exporter les clients" },
 

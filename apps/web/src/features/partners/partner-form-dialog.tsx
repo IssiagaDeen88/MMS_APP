@@ -9,6 +9,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useAuth } from "@/features/auth/auth-context";
 import { ApiError } from "@/lib/api-client";
 import { applyApiErrors } from "@/lib/form-errors";
 import { usePartnerMutations, type Partner, type PartnerKind, type PartnerPayload } from "./api";
@@ -46,6 +47,8 @@ export function PartnerFormDialog({
   const config = PARTNER_CONFIG[kind];
   const isNew = !partner;
   const { create, update } = usePartnerMutations(kind);
+  // Plafond de crédit : droit à part (« Modifier un client » ne suffit pas).
+  const canSetCreditLimit = useAuth().hasPermission("customers.credit_limit");
   const [serverError, setServerError] = useState<string | null>(null);
   const [duplicate, setDuplicate] = useState<{ id: string; name: string } | null>(null);
 
@@ -74,7 +77,7 @@ export function PartnerFormDialog({
         email: blankToNull(v.email),
         address: blankToNull(v.address),
         notes: blankToNull(v.notes),
-        ...(kind === "customer" ? { creditLimit: v.creditLimit ?? 0 } : { contactName: blankToNull(v.contactName), paymentTerms: blankToNull(v.paymentTerms) }),
+        ...(kind === "customer" ? (canSetCreditLimit ? { creditLimit: v.creditLimit ?? 0 } : {}) : { contactName: blankToNull(v.contactName), paymentTerms: blankToNull(v.paymentTerms) }),
         ...(isNew && v.openingBalance ? { openingBalance: v.openingBalance } : {}),
         ...(allowDuplicatePhone && { allowDuplicatePhone: true }),
       };
@@ -172,8 +175,13 @@ export function PartnerFormDialog({
           </Field>
 
           {kind === "customer" ? (
-            <Field id="p-limit" label="Plafond de crédit" hint="0 = pas de vente à crédit pour ce client." error={errors.creditLimit?.message}>
-              <Controller control={form.control} name="creditLimit" render={({ field }) => <GnfInput id="p-limit" value={field.value} onChange={field.onChange} />} />
+            <Field
+              id="p-limit"
+              label="Plafond de crédit"
+              hint={canSetCreditLimit ? "0 = pas de vente à crédit pour ce client." : "Réservé aux utilisateurs ayant le droit « Modifier le plafond de crédit d'un client »."}
+              error={errors.creditLimit?.message}
+            >
+              <Controller control={form.control} name="creditLimit" render={({ field }) => <GnfInput id="p-limit" value={field.value} onChange={field.onChange} disabled={!canSetCreditLimit} />} />
             </Field>
           ) : (
             <Field id="p-terms" label="Conditions de paiement" hint="Ex. « 30 jours », « comptant à la livraison »." error={errors.paymentTerms?.message}>

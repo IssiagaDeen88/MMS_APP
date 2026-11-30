@@ -130,6 +130,9 @@ async function analyse(db: Tx, auth: AuthContext, kind: PartnerKind, body: unkno
 
     const openingBalance = amount("openingBalance");
     const creditLimit = kind === "customer" ? amount("creditLimit") : undefined;
+    if (creditLimit && creditLimit > 0 && !auth.permissions.has("customers.credit_limit")) {
+      fail("creditLimit", "Vous n'avez pas le droit de fixer un plafond de crédit : laissez cette colonne vide ou à 0.");
+    }
     const common = { name: row.get("name"), phone: row.get("phone"), email: row.get("email"), address: row.get("address"), notes: row.get("notes") };
     const checked =
       kind === "customer"

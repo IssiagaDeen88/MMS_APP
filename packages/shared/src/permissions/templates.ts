@@ -61,6 +61,7 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = [
       "customers.view",
       "customers.create",
       "customers.update",
+      "customers.credit_limit",
       "customers.export",
       "reports.view",
     ),

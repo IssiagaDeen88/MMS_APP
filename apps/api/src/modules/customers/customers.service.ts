@@ -133,8 +133,17 @@ export async function listCustomerBalanceEntries(auth: AuthContext, id: string, 
 // Écriture
 // ---------------------------------------------------------------------------
 
+/** Le plafond de crédit (vente à crédit) se fixe avec un droit à part : « Modifier un client » ne suffit pas. */
+function assertCanSetCreditLimit(auth: AuthContext) {
+  if (auth.permissions.has("customers.credit_limit")) return;
+  throw new HttpError(403, "FORBIDDEN", "Vous n'avez pas le droit de modifier le plafond de crédit d'un client.", [
+    { champ: "creditLimit", message: "Droit « Modifier le plafond de crédit d'un client » requis." },
+  ]);
+}
+
 export async function createCustomer(auth: AuthContext, rawInput: unknown, meta: RequestMeta) {
   const input = createCustomerSchema.parse(rawInput);
+  if (input.creditLimit > 0) assertCanSetCreditLimit(auth);
   const id = await prisma.$transaction(async (tx) => {
     await assertPhoneFree(tx, auth.companyId, input.phone, input.allowDuplicatePhone);
     const customer = await tx.customer.create({
@@ -196,6 +205,7 @@ export async function updateCustomer(auth: AuthContext, id: string, rawInput: un
       if (value === undefined) continue;
       const old = key === "creditLimit" ? Number(before.creditLimit) : before[key];
       if (value === old) continue;
+      if (key === "creditLimit") assertCanSetCreditLimit(auth);
       changedBefore[key] = old;
       changedAfter[key] = value;
       if (key === "creditLimit") data.creditLimit = BigInt(value as number);

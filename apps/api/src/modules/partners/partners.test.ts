@@ -133,6 +133,38 @@ describe("Clients", () => {
     expect(csv.text).toContain("Nom;Téléphone;E-mail;Adresse;Plafond de crédit (GNF);Solde dû (GNF)");
     expect(csv.text).toContain("Mamadou Diallo;+224622123456;;;100000;25000;75000;;Actif");
   });
+
+  it("plafond de crédit : droit à part, « Modifier un client » ne suffit pas", async () => {
+    await createUser({ username: "vendeur", permissions: ["customers.view", "customers.create", "customers.update"] });
+    const token = await bearerFor(app, "vendeur", "Utilisateur2026");
+    const patchAs = (path: string, body: object) => request(app).patch(path).set("Authorization", token).send(body);
+
+    // Création : sans plafond, oui ; avec un plafond, non.
+    const refused = await post("/api/customers", { name: "Client A", creditLimit: 500000 }, token);
+    expect(refused.status).toBe(403);
+    expect(refused.body.error.details[0].champ).toBe("creditLimit");
+    const c = await post("/api/customers", { name: "Client A", creditLimit: 0 }, token);
+    expect(c.status).toBe(201);
+
+    // Modification : les autres champs, oui ; le plafond, non (même renvoyé inchangé, il passe).
+    expect((await patchAs(`/api/customers/${c.body.id}`, { address: "Kaloum", creditLimit: 0 })).status).toBe(200);
+    expect((await patchAs(`/api/customers/${c.body.id}`, { creditLimit: 1000000 })).status).toBe(403);
+    expect((await get(`/api/customers/${c.body.id}`)).body).toMatchObject({ address: "Kaloum", creditLimit: 0 });
+
+    // Import : une ligne avec un plafond est refusée.
+    const csv = "Nom;Plafond de crédit (GNF)\nClient B;200000\nClient C;\n";
+    const preview = await request(app).post("/api/customers/import/preview").set("Authorization", token).set("Content-Type", "text/csv").send(Buffer.from(csv));
+    expect(preview.body).toMatchObject({ validRows: 1, errorCount: 1 });
+    expect(preview.body.errors[0]).toMatchObject({ line: 2, column: "Plafond de crédit (GNF)" });
+
+    // Avec le droit : accepté et tracé.
+    const manager = await createUser({ username: "gerant", permissions: ["customers.view", "customers.update", "customers.credit_limit"] });
+    const managerToken = await bearerFor(app, manager.username, "Utilisateur2026");
+    const raised = await request(app).patch(`/api/customers/${c.body.id}`).set("Authorization", managerToken).send({ creditLimit: 1000000 });
+    expect(raised.status).toBe(200);
+    expect(raised.body.creditLimit).toBe(1000000);
+    expect(await prisma.auditLog.count({ where: { action: "customer.credit_limit", entityId: c.body.id } })).toBe(1);
+  });
 });
 
 describe("Fournisseurs", () => {
