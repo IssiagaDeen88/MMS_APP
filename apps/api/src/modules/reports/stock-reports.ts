@@ -1,5 +1,4 @@
 import {
-  REPORT_MAX_DAYS,
   REPORT_MAX_ROWS,
   STOCK_ALERT_FILTERS,
   STOCK_MOVEMENT_LABELS,
@@ -14,6 +13,7 @@ import { Prisma } from "../../generated/prisma/client.js";
 import { HttpError } from "../../lib/http-error.js";
 import { prisma } from "../../lib/prisma.js";
 import type { AuthContext } from "../../types/express.js";
+import { reportPeriod } from "./report-period.js";
 import type { ReportBody } from "./reports.service.js";
 
 /**
@@ -231,22 +231,6 @@ export async function stockValuationReport(auth: AuthContext, rawQuery: unknown)
 // ---------------------------------------------------------------------------
 // Mouvements de stock sur une période
 // ---------------------------------------------------------------------------
-
-const DAY = 86_400_000;
-const isoDay = (d: Date) => d.toISOString().slice(0, 10);
-const frDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString("fr-FR", { timeZone: "UTC" });
-
-/** Période d'un rapport : par défaut les 30 derniers jours ; Conakry = UTC. */
-export function reportPeriod(from?: string, to?: string) {
-  const end = to ?? (from && from > isoDay(new Date()) ? from : isoDay(new Date()));
-  const start = from ?? isoDay(new Date(new Date(`${end}T00:00:00Z`).getTime() - 29 * DAY));
-  const gte = new Date(`${start}T00:00:00Z`);
-  const lt = new Date(new Date(`${end}T00:00:00Z`).getTime() + DAY);
-  if ((lt.getTime() - gte.getTime()) / DAY > REPORT_MAX_DAYS) {
-    throw new HttpError(400, "PERIOD_TOO_LONG", `La période ne peut pas dépasser ${REPORT_MAX_DAYS} jours.`, [{ champ: "from", message: `${REPORT_MAX_DAYS} jours au maximum.` }]);
-  }
-  return { from: start, to: end, gte, lt, label: start === end ? `le ${frDay(start)}` : `du ${frDay(start)} au ${frDay(end)}` };
-}
 
 export async function stockMovementsReport(auth: AuthContext, rawQuery: unknown): Promise<ReportBody> {
   const query = stockMovementsReportSchema.parse(rawQuery);

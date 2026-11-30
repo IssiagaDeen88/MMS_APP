@@ -7,10 +7,34 @@ import { STOCK_MOVEMENT_TYPES } from "./stock.js";
  * puis l'envoie tel quel pour l'aperçu (JSON) ou le met en page en PDF (A4) ou en Excel (.xlsx).
  */
 
-export const REPORT_GROUPS = { stock: "Stock" } as const;
+export const REPORT_GROUPS = { ventes: "Ventes", stock: "Stock" } as const;
 export type ReportGroup = keyof typeof REPORT_GROUPS;
 
 export const REPORTS = {
+  "ventes-periode": {
+    group: "ventes",
+    title: "Ventes par période",
+    description: "Chiffre d'affaires, remises, retours et marge, jour par jour, semaine par semaine ou mois par mois.",
+    file: "ventes-par-periode",
+  },
+  "ventes-produits": {
+    group: "ventes",
+    title: "Ventes par produit",
+    description: "Quantités vendues, chiffre d'affaires et marge de chaque produit et prestation vendus en caisse.",
+    file: "ventes-par-produit",
+  },
+  "ventes-paiements": {
+    group: "ventes",
+    title: "Encaissements par mode de paiement",
+    description: "Argent reçu sur chaque mode (espèces, mobile money, virement…) : ventes, règlements de créances, prestations, remboursements.",
+    file: "encaissements-par-mode",
+  },
+  "ventes-journal": {
+    group: "ventes",
+    title: "Journal des ventes",
+    description: "Liste des factures de la période : client, vendeur, montant, encaissé, reste dû et modes de paiement.",
+    file: "journal-des-ventes",
+  },
   "stock-alertes": {
     group: "stock",
     title: "Produits en rupture et à réapprovisionner",
@@ -62,15 +86,46 @@ export const stockValuationReportSchema = z.object({
   categoryId: categorySchema,
 });
 
+/** Période d'un rapport (sans dates : les 30 derniers jours). */
+const periodShape = { from: dateSchema.optional(), to: dateSchema.optional() };
+const periodOrder: [(q: { from?: string | undefined; to?: string | undefined }) => boolean, { error: string; path: string[] }] = [
+  (q) => !q.from || !q.to || q.from <= q.to,
+  { error: "La date de début doit précéder la date de fin.", path: ["from"] },
+];
+
+export const SALES_GROUPINGS = { jour: "Par jour", semaine: "Par semaine", mois: "Par mois" } as const;
+export type SalesGrouping = keyof typeof SALES_GROUPINGS;
+export const salesByPeriodReportSchema = z
+  .object({ ...periodShape, regroupement: z.enum(Object.keys(SALES_GROUPINGS) as [SalesGrouping, ...SalesGrouping[]]).default("jour") })
+  .refine(...periodOrder);
+
+export const SALES_ITEM_KINDS = { tous: "Produits et prestations", produits: "Produits seulement", prestations: "Prestations seulement" } as const;
+export const salesByProductReportSchema = z
+  .object({
+    ...periodShape,
+    type: z.enum(Object.keys(SALES_ITEM_KINDS) as [keyof typeof SALES_ITEM_KINDS, ...(keyof typeof SALES_ITEM_KINDS)[]]).default("tous"),
+    categoryId: categorySchema,
+  })
+  .refine(...periodOrder);
+
+export const salesPaymentsReportSchema = z.object(periodShape).refine(...periodOrder);
+
+export const SALES_JOURNAL_FILTERS = { toutes: "Toutes les ventes", impayees: "Avec un reste dû", annulees: "Annulées" } as const;
+export const salesJournalReportSchema = z
+  .object({
+    ...periodShape,
+    etat: z.enum(Object.keys(SALES_JOURNAL_FILTERS) as [keyof typeof SALES_JOURNAL_FILTERS, ...(keyof typeof SALES_JOURNAL_FILTERS)[]]).default("toutes"),
+  })
+  .refine(...periodOrder);
+
 /** Sans dates : les 30 derniers jours. */
 export const stockMovementsReportSchema = z
   .object({
-    from: dateSchema.optional(),
-    to: dateSchema.optional(),
+    ...periodShape,
     type: z.enum(STOCK_MOVEMENT_TYPES, { error: "Type de mouvement inconnu." }).optional(),
     productId: z.uuid({ error: "Produit invalide." }).optional(),
   })
-  .refine((q) => !q.from || !q.to || q.from <= q.to, { error: "La date de début doit précéder la date de fin.", path: ["from"] });
+  .refine(...periodOrder);
 
 // ---------------------------------------------------------------------------
 // Contenu d'un rapport (réponse JSON, base du PDF et de l'Excel)

@@ -2,6 +2,9 @@ import {
   REPORT_GROUPS,
   REPORT_KEYS,
   REPORTS,
+  SALES_GROUPINGS,
+  SALES_ITEM_KINDS,
+  SALES_JOURNAL_FILTERS,
   STOCK_ALERT_FILTERS,
   STOCK_MOVEMENT_LABELS,
   STOCK_MOVEMENT_TYPES,
@@ -14,7 +17,7 @@ import {
   type ReportKey,
   type ReportValueType,
 } from "@micka/shared";
-import { ArrowLeft, ArrowLeftRight, ChevronRight, FileSpreadsheet, FileText, Loader2, PackageSearch, PackageX, Warehouse, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, CalendarDays, ChevronRight, ReceiptText, ShoppingBag, Wallet, FileSpreadsheet, FileText, Loader2, PackageSearch, PackageX, Warehouse, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
@@ -35,16 +38,13 @@ import { useReport } from "./api";
 /** Rapports (section 4.9) : choix du rapport, filtres, aperçu, téléchargement en PDF ou en Excel. */
 
 const ICONS: Record<ReportKey, LucideIcon> = {
+  "ventes-periode": CalendarDays,
+  "ventes-produits": ShoppingBag,
+  "ventes-paiements": Wallet,
+  "ventes-journal": ReceiptText,
   "stock-alertes": PackageX,
   "stock-valorisation": Warehouse,
   "stock-mouvements": ArrowLeftRight,
-};
-
-/** Filtres de chaque rapport, tels qu'ils sont envoyés à l'API. */
-const FILTER_KEYS: Record<ReportKey, string[]> = {
-  "stock-alertes": ["etat", "categoryId"],
-  "stock-valorisation": ["etat", "categoryId"],
-  "stock-mouvements": ["from", "to", "type"],
 };
 
 /** Lignes affichées dans l'aperçu ; le fichier téléchargé contient tout. */
@@ -112,7 +112,7 @@ function Report({ reportKey }: { reportKey: ReportKey }) {
     }
     setParams(next, { replace: true });
   };
-  const query = new URLSearchParams(FILTER_KEYS[reportKey].flatMap((k) => (get(k) ? [[k, get(k)]] : []))).toString();
+  const query = new URLSearchParams(filterKeys(reportKey).flatMap((k) => (get(k) ? [[k, get(k)]] : []))).toString();
   const report = useReport(reportKey, query);
   const canExport = hasPermission("reports.export");
   const [downloading, setDownloading] = useState<"pdf" | "xlsx" | null>(null);
@@ -180,12 +180,37 @@ function Field({ id, label, children }: { id: string; label: string; children: R
   );
 }
 
+interface SelectFilter {
+  key: string;
+  label: string;
+  options: Record<string, string>;
+  /** Valeur par défaut de l'API : absente de l'adresse. */
+  fallback: string;
+}
+
+const MOVEMENT_TYPES: Record<string, string> = { "": "Tous les types", ...Object.fromEntries(STOCK_MOVEMENT_TYPES.map((t) => [t, STOCK_MOVEMENT_LABELS[t]])) };
+
+/** Filtres proposés pour chaque rapport. */
+const FILTERS: Record<ReportKey, { period?: boolean; selects?: SelectFilter[]; category?: boolean }> = {
+  "ventes-periode": { period: true, selects: [{ key: "regroupement", label: "Regroupement", options: SALES_GROUPINGS, fallback: "jour" }] },
+  "ventes-produits": { period: true, selects: [{ key: "type", label: "Articles", options: SALES_ITEM_KINDS, fallback: "tous" }], category: true },
+  "ventes-paiements": { period: true },
+  "ventes-journal": { period: true, selects: [{ key: "etat", label: "Ventes", options: SALES_JOURNAL_FILTERS, fallback: "toutes" }] },
+  "stock-alertes": { selects: [{ key: "etat", label: "Produits", options: STOCK_ALERT_FILTERS, fallback: "tous" }], category: true },
+  "stock-valorisation": { selects: [{ key: "etat", label: "Produits", options: STOCK_VALUATION_FILTERS, fallback: "tous" }], category: true },
+  "stock-mouvements": { period: true, selects: [{ key: "type", label: "Type", options: MOVEMENT_TYPES, fallback: "" }] },
+};
+
+/** Filtres envoyés à l'API, déduits de la liste ci-dessus. */
+const filterKeys = (key: ReportKey) => [...(FILTERS[key].period ? ["from", "to"] : []), ...(FILTERS[key].selects ?? []).map((f) => f.key), ...(FILTERS[key].category ? ["categoryId"] : [])];
+
 function ReportFilters({ reportKey, get, setMany }: { reportKey: ReportKey; get: (k: string) => string; setMany: (v: Record<string, string>) => void }) {
-  if (reportKey === "stock-mouvements") {
-    const from = get("from");
-    const to = get("to");
-    return (
-      <div className="space-y-3">
+  const config = FILTERS[reportKey];
+  const from = get("from");
+  const to = get("to");
+  return (
+    <div className="space-y-3">
+      {config.period && (
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Période">
           {periodPresets()
             .filter((p) => p.key !== "tout")
@@ -198,41 +223,31 @@ function ReportFilters({ reportKey, get, setMany }: { reportKey: ReportKey; get:
             30 derniers jours
           </Button>
         </div>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Field id="r-from" label="Du">
-            <Input id="r-from" type="date" value={from} onChange={(e) => setMany({ from: e.target.value })} />
-          </Field>
-          <Field id="r-to" label="Au">
-            <Input id="r-to" type="date" value={to} onChange={(e) => setMany({ to: e.target.value })} />
-          </Field>
-          <Field id="r-type" label="Type">
-            <NativeSelect id="r-type" value={get("type")} onChange={(e) => setMany({ type: e.target.value })}>
-              <option value="">Tous les types</option>
-              {STOCK_MOVEMENT_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {STOCK_MOVEMENT_LABELS[t]}
+      )}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {config.period && (
+          <>
+            <Field id="r-from" label="Du">
+              <Input id="r-from" type="date" value={from} onChange={(e) => setMany({ from: e.target.value })} />
+            </Field>
+            <Field id="r-to" label="Au">
+              <Input id="r-to" type="date" value={to} onChange={(e) => setMany({ to: e.target.value })} />
+            </Field>
+          </>
+        )}
+        {config.selects?.map((f) => (
+          <Field key={f.key} id={`r-${f.key}`} label={f.label}>
+            <NativeSelect id={`r-${f.key}`} value={get(f.key) || f.fallback} onChange={(e) => setMany({ [f.key]: e.target.value === f.fallback ? "" : e.target.value })}>
+              {Object.entries(f.options).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
                 </option>
               ))}
             </NativeSelect>
           </Field>
-        </div>
+        ))}
+        {config.category && <CategoryField value={get("categoryId")} onChange={(v) => setMany({ categoryId: v })} />}
       </div>
-    );
-  }
-
-  const states = reportKey === "stock-alertes" ? STOCK_ALERT_FILTERS : STOCK_VALUATION_FILTERS;
-  return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:max-w-2xl">
-      <Field id="r-etat" label="Produits">
-        <NativeSelect id="r-etat" value={get("etat") || "tous"} onChange={(e) => setMany({ etat: e.target.value === "tous" ? "" : e.target.value })}>
-          {Object.entries(states).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </NativeSelect>
-      </Field>
-      <CategoryField value={get("categoryId")} onChange={(v) => setMany({ categoryId: v })} />
     </div>
   );
 }

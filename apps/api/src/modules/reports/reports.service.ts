@@ -5,6 +5,7 @@ import { prisma } from "../../lib/prisma.js";
 import type { AuthContext } from "../../types/express.js";
 import { renderPdf } from "./render-pdf.js";
 import { renderXlsx } from "./render-xlsx.js";
+import { salesByPeriodReport, salesByProductReport, salesJournalReport, salesPaymentsReport } from "./sales-reports.js";
 import { stockAlertsReport, stockMovementsReport, stockValuationReport } from "./stock-reports.js";
 
 /**
@@ -17,6 +18,10 @@ import { stockAlertsReport, stockMovementsReport, stockValuationReport } from ".
 export type ReportBody = Pick<ReportData, "filters" | "summary" | "columns" | "rows" | "totals" | "truncated" | "emptyMessage">;
 
 const BUILDERS: Record<ReportKey, (auth: AuthContext, query: unknown) => Promise<ReportBody>> = {
+  "ventes-periode": salesByPeriodReport,
+  "ventes-produits": salesByProductReport,
+  "ventes-paiements": salesPaymentsReport,
+  "ventes-journal": salesJournalReport,
   "stock-alertes": stockAlertsReport,
   "stock-valorisation": stockValuationReport,
   "stock-mouvements": stockMovementsReport,
