@@ -139,15 +139,13 @@ describe("Sessions de caisse", () => {
     const cart2 = await cartWith(c, [["Coca-Cola 33 cl", 1]]);
     expect((await call(c).post(`/api/carts/${cart2.id}/checkout`).send({ expectedTotal: 6000, payments: [] })).body.error.code).toBe("NO_CASH_SESSION");
 
-    // Le caissier ne valide pas son propre écart ; un responsable, si.
-    const selfValidator = await cashier("chef", ["cash.validate"]);
-    const chefSession = (await openSession(selfValidator, register2Id, 0)).body;
-    const chefCounts = chefSession.methods.map((m: { paymentMethodId: string }) => ({ paymentMethodId: m.paymentMethodId, declaredAmount: 1000 }));
-    await call(selfValidator).post(`/api/cash/sessions/${chefSession.id}/close`).send({ counts: chefCounts });
-    expect((await call(selfValidator).post(`/api/cash/sessions/${chefSession.id}/validate`).send({})).body.error.code).toBe("SELF_VALIDATION");
+    // Seul l'administrateur valide l'écart : ni le caissier, ni un autre employé, même avec « toutes les caisses ».
+    expect((await call(c).post(`/api/cash/sessions/${session.id}/validate`).send({})).status).toBe(403);
+    const chef = await cashier("chef");
+    expect((await call(chef).post(`/api/cash/sessions/${session.id}/validate`).send({})).status).toBe(403);
 
-    const validated = await call(selfValidator).post(`/api/cash/sessions/${session.id}/validate`).send({ note: "Écart accepté" });
-    expect(validated.body).toMatchObject({ status: "VALIDATED", validatedBy: { fullName: "Utilisateur chef" }, validationNote: "Écart accepté" });
+    const validated = await call(admin).post(`/api/cash/sessions/${session.id}/validate`).send({ note: "Écart accepté" });
+    expect(validated.body).toMatchObject({ status: "VALIDATED", validationNote: "Écart accepté" });
   });
 
   it("clôture sans écart : validée d'office", async () => {
@@ -216,17 +214,19 @@ describe("Clôture automatique des caisses (23 h 55)", () => {
     expect((await openSession(c2)).status).toBe(201);
   });
 
-  it("comptage par un responsable : écart justifié, validation ; pas sur sa propre caisse", async () => {
+  it("comptage par l'administrateur : écart justifié, puis validation", async () => {
     const c = await cashier();
     const session = (await openSession(c, registerId, 50000)).body;
     await backdate(session.id);
     await autoCloseExpiredSessions();
 
     // Validation directe refusée : il faut d'abord compter.
-    const chef = await cashier("chef", ["cash.validate"]);
+    const chef = admin;
     expect((await call(chef).post(`/api/cash/sessions/${session.id}/validate`).send({})).body.error.code).toBe("COUNT_REQUIRED");
-    // Le caissier n'a pas le droit de compter.
+    // Ni le caissier ni un autre employé ne comptent.
     expect((await call(c).post(`/api/cash/sessions/${session.id}/count`).send({ counts: [] })).status).toBe(403);
+    const other = await cashier("chef");
+    expect((await call(other).post(`/api/cash/sessions/${session.id}/count`).send({ counts: [] })).status).toBe(403);
 
     const live = (await call(chef).get(`/api/cash/sessions/${session.id}`)).body;
     const counts = live.methods.map((m: { paymentMethodId: string; name: string; expected: number }) => ({
@@ -235,15 +235,29 @@ describe("Clôture automatique des caisses (23 h 55)", () => {
     }));
     expect((await call(chef).post(`/api/cash/sessions/${session.id}/count`).send({ counts })).body.error.code).toBe("NOTE_REQUIRED");
     const counted = await call(chef).post(`/api/cash/sessions/${session.id}/count`).send({ counts, note: "5 000 manquants, caissier prévenu" });
-    expect(counted.body).toMatchObject({ status: "VALIDATED", needsCount: false, differenceTotal: -5000, validatedBy: { fullName: "Utilisateur chef" } });
+    expect(counted.body).toMatchObject({ status: "VALIDATED", needsCount: false, differenceTotal: -5000 });
     expect((await call(chef).post(`/api/cash/sessions/${session.id}/count`).send({ counts })).body.error.code).toBe("COUNT_NOT_EXPECTED");
+  });
 
-    // Sa propre caisse clôturée automatiquement : un autre responsable doit la compter.
+  it("chacun ne voit que sa caisse ; l'administrateur voit celles de tous les employés", async () => {
+    const c = await cashier();
+    const session = (await openSession(c)).body;
+    // Même avec « Consulter les caisses » sur toutes les données, un employé ne voit pas la caisse d'un autre.
+    await createUser({ username: "chef", permissions: ["cash.view", "cash.open_close"] });
+    await prisma.rolePermission.updateMany({ where: { permission: "cash.view" }, data: { scope: "ALL" } });
+    const chef = await bearerFor(app, "chef", "Utilisateur2026");
     const own = (await openSession(chef, register2Id, 0)).body;
-    await backdate(own.id);
-    await autoCloseExpiredSessions();
-    const ownCounts = own.methods.map((m: { paymentMethodId: string }) => ({ paymentMethodId: m.paymentMethodId, declaredAmount: 0 }));
-    expect((await call(chef).post(`/api/cash/sessions/${own.id}/count`).send({ counts: ownCounts })).body.error.code).toBe("SELF_VALIDATION");
+
+    const chefList = (await call(chef).get("/api/cash/sessions")).body;
+    expect(chefList.items.map((s: { id: string }) => s.id)).toEqual([own.id]);
+    expect((await call(chef).get(`/api/cash/sessions/${session.id}`)).status).toBe(404);
+    expect((await call(c).get(`/api/cash/sessions/${own.id}`)).status).toBe(404);
+    const counts = session.methods.map((m: { paymentMethodId: string }) => ({ paymentMethodId: m.paymentMethodId, declaredAmount: 0 }));
+    expect((await call(chef).post(`/api/cash/sessions/${session.id}/close`).send({ counts })).status).toBe(403);
+
+    const adminList = (await call(admin).get("/api/cash/sessions")).body;
+    expect(adminList.items.map((s: { id: string }) => s.id).sort()).toEqual([session.id, own.id].sort());
+    expect((await call(admin).get(`/api/cash/sessions/${session.id}`)).status).toBe(200);
   });
 });
 

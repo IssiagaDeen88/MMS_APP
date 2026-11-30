@@ -21,6 +21,11 @@ export function requirePermission(...codes: [PermissionCode, ...PermissionCode[]
   };
 }
 
+/** Réservé à l'administrateur (compte administrateur système), quels que soient les rôles. */
+export function requireSystemAdmin(message = "Action réservée à l'administrateur."): RequestHandler {
+  return (req, _res, next) => (getAuth(req).isSystemAdmin ? next() : next(new HttpError(403, "FORBIDDEN", message)));
+}
+
 /** Autorise si l'utilisateur connecté a AU MOINS UNE des permissions demandées. */
 export function requireAnyPermission(...codes: [PermissionCode, ...PermissionCode[]]): RequestHandler {
   return (req, _res, next) => {

@@ -47,7 +47,7 @@ export function OpenSessionCard() {
     <Alert className="border-warning/40 bg-warning/10">
       <Clock className="text-amber-700" />
       <span>
-        Votre session sur « {lastAuto.cashRegister} » a été clôturée automatiquement le {formatDateTime(lastAuto.closedAt)}. Un responsable comptera cette caisse.
+        Votre session sur « {lastAuto.cashRegister} » a été clôturée automatiquement le {formatDateTime(lastAuto.closedAt)}. L'administrateur comptera cette caisse.
         {hasPermission("cash.open_close") && !dayOver && " Ouvrez une nouvelle session pour commencer la journée."}
       </span>
     </Alert>
@@ -187,7 +187,7 @@ export function SessionBar({ session, onClose }: { session: CashSession; onClose
 
 /**
  * Clôture : montant constaté par mode, écart calculé en direct.
- * Mode « count » : comptage par un responsable d'une session clôturée automatiquement (validée dans la foulée).
+ * Mode « count » : comptage par l'administrateur d'une session clôturée automatiquement (validée dans la foulée).
  */
 export function CloseSessionDialog({ session, onClose, mode = "close" }: { session: CashSession; onClose: () => void; mode?: "close" | "count" }) {
   const { close: closeMutation, count } = useSessionMutations();
@@ -207,11 +207,11 @@ export function CloseSessionDialog({ session, onClose, mode = "close" }: { sessi
   async function submit() {
     setError(null);
     if (!complete) return setError("Saisissez le montant constaté pour chaque mode (0 s'il n'y a rien).");
-    if (totalDiff !== 0 && !note.trim()) return setError(counting ? "Expliquez l'écart dans la note." : "Expliquez l'écart dans la note : un responsable devra le valider.");
+    if (totalDiff !== 0 && !note.trim()) return setError(counting ? "Expliquez l'écart dans la note." : "Expliquez l'écart dans la note : l'administrateur devra le valider.");
     try {
       const result = await close.mutateAsync({ id: session.id, counts: lines.map((l) => ({ paymentMethodId: l.paymentMethodId, declaredAmount: l.value! })), note: note.trim() || null });
       toast.success(
-        counting ? "Comptage enregistré : session validée." : result.status === "VALIDATED" ? "Caisse clôturée, sans écart." : "Caisse clôturée : l'écart doit être validé par un responsable.",
+        counting ? "Comptage enregistré : session validée." : result.status === "VALIDATED" ? "Caisse clôturée, sans écart." : "Caisse clôturée : l'écart doit être validé par l'administrateur.",
       );
       onClose();
     } catch (err) {
@@ -270,7 +270,7 @@ export function CloseSessionDialog({ session, onClose, mode = "close" }: { sessi
               ? "Aucun écart : la clôture sera validée directement."
               : counting
                 ? `Écart total ${totalDiff > 0 ? "+" : ""}${formatGnf(totalDiff)} : justifiez-le ; la session sera validée avec votre nom.`
-                : `Écart total ${totalDiff > 0 ? "+" : ""}${formatGnf(totalDiff)} : un responsable devra le valider.`}
+                : `Écart total ${totalDiff > 0 ? "+" : ""}${formatGnf(totalDiff)} : l'administrateur devra le valider.`}
           </div>
         )}
         <Field id="close-note" label={totalDiff !== 0 ? "Explication de l'écart (obligatoire)" : "Note (facultative)"}>

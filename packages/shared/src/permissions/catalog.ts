@@ -96,7 +96,6 @@ export const PERMISSIONS = {
   "cash.view": { module: "cash", label: "Consulter les caisses" },
   "cash.open_close": { module: "cash", label: "Ouvrir / clôturer une session de caisse" },
   "cash.collect": { module: "cash", label: "Enregistrer un encaissement" },
-  "cash.validate": { module: "cash", label: "Valider une clôture de caisse avec écart", sensitive: true },
 
   // Finances
   "finance.view": { module: "finance", label: "Consulter les finances et soldes par mode de paiement" },

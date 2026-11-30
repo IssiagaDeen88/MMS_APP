@@ -2,7 +2,7 @@ import { idSchema } from "@micka/shared";
 import { Router, type Request, type Router as ExpressRouter } from "express";
 import type { RequestMeta } from "../../lib/audit.js";
 import { authenticate, getAuth } from "../../middlewares/authenticate.js";
-import { requireAnyPermission, requirePermission } from "../../middlewares/require-permission.js";
+import { requireAnyPermission, requirePermission, requireSystemAdmin } from "../../middlewares/require-permission.js";
 import * as cash from "./cash-sessions.service.js";
 
 /** Sessions de caisse : ouverture, état en direct, clôture par mode, validation des écarts. */
@@ -46,12 +46,12 @@ cashRouter.post("/sessions/:id/close", requirePermission("cash.open_close"), asy
   res.json(await cash.closeSession(getAuth(req), id(req), req.body, meta(req)));
 });
 
-/** POST /api/cash/sessions/:id/count : comptage d'une session clôturée automatiquement (responsable). */
-cashRouter.post("/sessions/:id/count", requirePermission("cash.validate"), async (req, res) => {
+/** POST /api/cash/sessions/:id/count : comptage d'une session clôturée automatiquement (administrateur). */
+cashRouter.post("/sessions/:id/count", requireSystemAdmin("Seul l'administrateur compte les caisses des employés."), async (req, res) => {
   res.json(await cash.countSession(getAuth(req), id(req), req.body, meta(req)));
 });
 
-/** POST /api/cash/sessions/:id/validate : validation d'une clôture avec écart. */
-cashRouter.post("/sessions/:id/validate", requirePermission("cash.validate"), async (req, res) => {
+/** POST /api/cash/sessions/:id/validate : validation d'une clôture avec écart (administrateur). */
+cashRouter.post("/sessions/:id/validate", requireSystemAdmin("Seul l'administrateur valide les écarts de caisse."), async (req, res) => {
   res.json(await cash.validateSession(getAuth(req), id(req), req.body, meta(req)));
 });

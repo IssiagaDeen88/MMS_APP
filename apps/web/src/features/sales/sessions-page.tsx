@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { useAuth } from "@/features/auth/auth-context";
+import { useMe } from "@/features/auth/auth-context";
 import { ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -107,7 +107,8 @@ export function SessionsPage() {
 /** Rapport d'une session : attendu, constaté et écart par mode ; validation d'un écart. */
 export function SessionDetailPage() {
   const { id = "" } = useParams();
-  const { hasPermission } = useAuth();
+  // Comptage et validation des clôtures : réservés à l'administrateur.
+  const isAdmin = useMe().isSystemAdmin;
   const session = useSession(id);
   const [validating, setValidating] = useState(false);
   const [counting, setCounting] = useState(false);
@@ -160,13 +161,13 @@ export function SessionDetailPage() {
               Ventes de la session
             </Link>
           </Button>
-          {s.needsCount && hasPermission("cash.validate") && (
+          {s.needsCount && isAdmin && (
             <Button onClick={() => setCounting(true)}>
               <Calculator />
               Saisir le comptage
             </Button>
           )}
-          {s.status === "CLOSED" && !s.needsCount && hasPermission("cash.validate") && (
+          {s.status === "CLOSED" && !s.needsCount && isAdmin && (
             <Button onClick={() => setValidating(true)}>
               <CheckCircle2 />
               Valider l'écart
@@ -219,7 +220,7 @@ export function SessionDetailPage() {
         <Alert className="border-warning/40 bg-warning/10">
           <Clock className="text-amber-700" />
           <span>
-            Caisse clôturée automatiquement à 23 h 55 sans comptage. Un responsable doit compter le tiroir et les soldes, puis saisir les montants réels : l'écart
+            Caisse clôturée automatiquement à 23 h 55 sans comptage. L'administrateur doit compter le tiroir et les soldes, puis saisir les montants réels : l'écart
             éventuel sera justifié et la session validée.
           </span>
         </Alert>

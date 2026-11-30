@@ -234,7 +234,8 @@ export async function getDashboard(auth: AuthContext, rawQuery: unknown) {
     );
   }
 
-  if (can("cash.validate")) {
+  // Clôtures à compter ou à valider : l'administrateur seul s'en charge.
+  if (auth.isSystemAdmin) {
     tasks.push(
       (async () => {
         const count = await prisma.cashSession.count({ where: { status: "CLOSED", cashRegister: { branch: { companyId: auth.companyId } } } });

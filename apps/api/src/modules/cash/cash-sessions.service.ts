@@ -191,7 +191,7 @@ export async function cashDayOver(auth: AuthContext, now = new Date()) {
 export async function getSession(auth: AuthContext, id: string) {
   const row = await prisma.cashSession.findFirst({ where: { id, ...companyWhere(auth) }, select: sessionSelect });
   if (!row) throw notFound();
-  if (auth.scopes.get("cash.view") === "own" && row.openedBy.id !== auth.userId && !auth.permissions.has("cash.validate")) throw notFound();
+  if (!auth.isSystemAdmin && row.openedBy.id !== auth.userId) throw notFound();
   return toSession(prisma, auth.companyId, row);
 }
 
@@ -201,8 +201,8 @@ export async function listSessions(auth: AuthContext, rawQuery: unknown) {
     ...companyWhere(auth),
     ...(query.status && { status: query.status }),
     ...(query.cashRegisterId && { cashRegisterId: query.cashRegisterId }),
-    // Périmètre « ses propres sessions » (un responsable qui valide les clôtures voit tout).
-    ...(auth.scopes.get("cash.view") === "own" && !auth.permissions.has("cash.validate") && { openedById: auth.userId }),
+    // Chacun ne voit que ses propres sessions ; seul l'administrateur voit les caisses de tous les employés.
+    ...(!auth.isSystemAdmin && { openedById: auth.userId }),
   };
   const [rows, total] = await Promise.all([
     prisma.cashSession.findMany({ where, select: sessionSelect, orderBy: [{ openedAt: "desc" }, { id: "desc" }], ...toSkipTake(query) }),
@@ -293,8 +293,8 @@ export async function closeSession(auth: AuthContext, id: string, rawInput: unkn
       FOR UPDATE OF s`;
     if (!locked) throw notFound();
     if (locked.status !== "OPEN") throw new HttpError(409, "SESSION_NOT_OPEN", "Cette session est déjà clôturée.");
-    if (locked.openedById !== auth.userId && !auth.isSystemAdmin && !auth.permissions.has("cash.validate")) {
-      throw new HttpError(403, "FORBIDDEN", "Seul le caissier qui a ouvert la session (ou un responsable) peut la clôturer.");
+    if (locked.openedById !== auth.userId && !auth.isSystemAdmin) {
+      throw new HttpError(403, "FORBIDDEN", "Seul le caissier qui a ouvert la session (ou l'administrateur) peut la clôturer.");
     }
 
     const session = await tx.cashSession.findUniqueOrThrow({ where: { id }, select: { openingFloat: true, cashRegister: { select: { name: true } } } });
@@ -379,9 +379,6 @@ export async function countSession(auth: AuthContext, id: string, rawInput: unkn
     if (locked.status !== "CLOSED" || !locked.autoClosed || already > 0) {
       throw new HttpError(409, "COUNT_NOT_EXPECTED", "Cette session n'attend pas de comptage (seules les clôtures automatiques non comptées).");
     }
-    if (!auth.isSystemAdmin && locked.openedById === auth.userId) {
-      throw new HttpError(403, "SELF_VALIDATION", "Un autre responsable doit compter votre propre caisse.");
-    }
     const session = await tx.cashSession.findUniqueOrThrow({ where: { id }, select: { openingFloat: true, cashRegister: { select: { name: true } } } });
     const { totals, lines } = await saveCounts(tx, auth.companyId, { id, openingFloat: session.openingFloat }, input.counts);
     const ecartTotal = lines.reduce((s, l) => s + l.difference, 0);
@@ -427,10 +424,6 @@ export async function validateSession(auth: AuthContext, id: string, rawInput: u
     }
     if (session.status !== "CLOSED") {
       throw new HttpError(409, "SESSION_NOT_CLOSED", session.status === "OPEN" ? "La session doit d'abord être clôturée." : "Cette clôture est déjà validée.");
-    }
-    // Contrôle à 2 personnes : on ne valide pas l'écart de sa propre caisse (sauf administrateur général).
-    if (!auth.isSystemAdmin && (session.openedById === auth.userId || session.closedById === auth.userId)) {
-      throw new HttpError(403, "SELF_VALIDATION", "Un autre responsable doit valider l'écart de votre propre caisse.");
     }
     const diff = await tx.cashSessionCount.aggregate({ where: { cashSessionId: id }, _sum: { difference: true } });
     await tx.cashSession.update({

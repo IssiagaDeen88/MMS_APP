@@ -35,7 +35,6 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = [
       "customers.view",
       "services.view",
       "cash.view",
-      "cash.validate",
       "finance.view",
       "finance.expense_validate",
       "reports.view",
