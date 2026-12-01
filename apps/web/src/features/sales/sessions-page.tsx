@@ -1,5 +1,5 @@
 import { formatGnf } from "@micka/shared";
-import { AlertCircle, ArrowLeft, Calculator, CheckCircle2, Clock, Landmark, Loader2, Receipt } from "lucide-react";
+import { AlertCircle, ArrowLeft, Calculator, CheckCircle2, Clock, Landmark, Loader2, Lock, Receipt } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
@@ -108,8 +108,10 @@ export function SessionsPage() {
 export function SessionDetailPage() {
   const { id = "" } = useParams();
   // Comptage et validation des clôtures : réservés à l'administrateur.
-  const isAdmin = useMe().isSystemAdmin;
+  const me = useMe();
+  const isAdmin = me.isSystemAdmin;
   const session = useSession(id);
+  const [closing, setClosing] = useState(false);
   const [validating, setValidating] = useState(false);
   const [counting, setCounting] = useState(false);
 
@@ -161,6 +163,13 @@ export function SessionDetailPage() {
               Ventes de la session
             </Link>
           </Button>
+          {/* Caisse d'un employé restée ouverte : l'administrateur peut la clôturer à sa place. */}
+          {s.status === "OPEN" && isAdmin && s.openedBy.id !== me.user.id && (
+            <Button onClick={() => setClosing(true)}>
+              <Lock />
+              Clôturer la caisse
+            </Button>
+          )}
           {s.needsCount && isAdmin && (
             <Button onClick={() => setCounting(true)}>
               <Calculator />
@@ -242,6 +251,7 @@ export function SessionDetailPage() {
           )}
         </Card>
       )}
+      {closing && <CloseSessionDialog session={s} onClose={() => setClosing(false)} />}
       {counting && <CloseSessionDialog session={s} mode="count" onClose={() => setCounting(false)} />}
       {validating && <ValidateDialog id={s.id} difference={s.differenceTotal ?? 0} onClose={() => setValidating(false)} />}
     </div>

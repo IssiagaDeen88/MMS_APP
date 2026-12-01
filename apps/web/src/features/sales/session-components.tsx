@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { useAuth } from "@/features/auth/auth-context";
+import { useAuth, useMe } from "@/features/auth/auth-context";
 import { ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -188,11 +188,15 @@ export function SessionBar({ session, onClose }: { session: CashSession; onClose
 /**
  * Clôture : montant constaté par mode, écart calculé en direct.
  * Mode « count » : comptage par l'administrateur d'une session clôturée automatiquement (validée dans la foulée).
+ * L'administrateur peut aussi clôturer la session encore ouverte d'un employé (absent, parti sans clôturer…).
  */
 export function CloseSessionDialog({ session, onClose, mode = "close" }: { session: CashSession; onClose: () => void; mode?: "close" | "count" }) {
   const { close: closeMutation, count } = useSessionMutations();
   const close = mode === "count" ? count : closeMutation;
   const counting = mode === "count";
+  // Clôture de la caisse d'un employé par l'administrateur.
+  const me = useMe();
+  const forEmployee = !counting && session.openedBy.id !== me.user.id;
   const [declared, setDeclared] = useState<Record<string, number | null>>({});
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -225,6 +229,7 @@ export function CloseSessionDialog({ session, onClose, mode = "close" }: { sessi
         <DialogTitle>{counting ? `Compter « ${session.cashRegister.name} »` : `Clôturer « ${session.cashRegister.name} »`}</DialogTitle>
         <DialogDescription>
           {counting && `Session de ${session.openedBy.fullName}, clôturée automatiquement le ${formatDateTime(session.closedAt)}. `}
+          {forEmployee && `Session de ${session.openedBy.fullName} : une fois clôturée, cet employé ne pourra plus encaisser sur cette session et devra en rouvrir une. `}
           Comptez ce qui se trouve réellement dans chaque mode (espèces du tiroir, solde affiché sur le téléphone Orange Money…). Ouverte le {formatDateTime(session.openedAt)} ·{" "}
           {session.salesCount} vente(s).
         </DialogDescription>
