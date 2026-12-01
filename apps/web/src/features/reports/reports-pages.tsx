@@ -1,4 +1,5 @@
 import {
+  INVENTORY_REPORT_VIEWS,
   REPORT_GROUPS,
   REPORT_KEYS,
   REPORTS,
@@ -17,7 +18,25 @@ import {
   type ReportKey,
   type ReportValueType,
 } from "@micka/shared";
-import { ArrowLeft, ArrowLeftRight, CalendarDays, ChevronRight, ReceiptText, ShoppingBag, Wallet, FileSpreadsheet, FileText, Loader2, PackageSearch, PackageX, Warehouse, type LucideIcon } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowLeftRight,
+  CalendarDays,
+  ChevronRight,
+  ClipboardCheck,
+  FileSpreadsheet,
+  FileText,
+  Loader2,
+  PackageCheck,
+  PackageSearch,
+  PackageX,
+  ReceiptText,
+  ShoppingBag,
+  Truck,
+  Wallet,
+  Warehouse,
+  type LucideIcon,
+} from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
@@ -30,7 +49,7 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { useAuth } from "@/features/auth/auth-context";
 import { periodPresets } from "@/features/finance/finance-bits";
 import { useCategories } from "@/features/products/api";
-import { LoadError, Loading } from "@/features/purchases/purchase-bits";
+import { LoadError, Loading, SupplierPicker } from "@/features/purchases/purchase-bits";
 import { downloadFile } from "@/lib/api-files";
 import { cn } from "@/lib/utils";
 import { useReport } from "./api";
@@ -45,6 +64,9 @@ const ICONS: Record<ReportKey, LucideIcon> = {
   "stock-alertes": PackageX,
   "stock-valorisation": Warehouse,
   "stock-mouvements": ArrowLeftRight,
+  "stock-inventaires": ClipboardCheck,
+  "achats-fournisseurs": Truck,
+  "achats-receptions": PackageCheck,
 };
 
 /** Lignes affichées dans l'aperçu ; le fichier téléchargé contient tout. */
@@ -191,7 +213,7 @@ interface SelectFilter {
 const MOVEMENT_TYPES: Record<string, string> = { "": "Tous les types", ...Object.fromEntries(STOCK_MOVEMENT_TYPES.map((t) => [t, STOCK_MOVEMENT_LABELS[t]])) };
 
 /** Filtres proposés pour chaque rapport. */
-const FILTERS: Record<ReportKey, { period?: boolean; selects?: SelectFilter[]; category?: boolean }> = {
+const FILTERS: Record<ReportKey, { period?: boolean; selects?: SelectFilter[]; category?: boolean; supplier?: boolean }> = {
   "ventes-periode": { period: true, selects: [{ key: "regroupement", label: "Regroupement", options: SALES_GROUPINGS, fallback: "jour" }] },
   "ventes-produits": { period: true, selects: [{ key: "type", label: "Articles", options: SALES_ITEM_KINDS, fallback: "tous" }], category: true },
   "ventes-paiements": { period: true },
@@ -199,10 +221,18 @@ const FILTERS: Record<ReportKey, { period?: boolean; selects?: SelectFilter[]; c
   "stock-alertes": { selects: [{ key: "etat", label: "Produits", options: STOCK_ALERT_FILTERS, fallback: "tous" }], category: true },
   "stock-valorisation": { selects: [{ key: "etat", label: "Produits", options: STOCK_VALUATION_FILTERS, fallback: "tous" }], category: true },
   "stock-mouvements": { period: true, selects: [{ key: "type", label: "Type", options: MOVEMENT_TYPES, fallback: "" }] },
+  "stock-inventaires": { period: true, selects: [{ key: "affichage", label: "Affichage", options: INVENTORY_REPORT_VIEWS, fallback: "inventaires" }] },
+  "achats-fournisseurs": { period: true },
+  "achats-receptions": { period: true, supplier: true },
 };
 
 /** Filtres envoyés à l'API, déduits de la liste ci-dessus. */
-const filterKeys = (key: ReportKey) => [...(FILTERS[key].period ? ["from", "to"] : []), ...(FILTERS[key].selects ?? []).map((f) => f.key), ...(FILTERS[key].category ? ["categoryId"] : [])];
+const filterKeys = (key: ReportKey) => [
+  ...(FILTERS[key].period ? ["from", "to"] : []),
+  ...(FILTERS[key].selects ?? []).map((f) => f.key),
+  ...(FILTERS[key].category ? ["categoryId"] : []),
+  ...(FILTERS[key].supplier ? ["supplierId"] : []),
+];
 
 function ReportFilters({ reportKey, get, setMany }: { reportKey: ReportKey; get: (k: string) => string; setMany: (v: Record<string, string>) => void }) {
   const config = FILTERS[reportKey];
@@ -247,6 +277,16 @@ function ReportFilters({ reportKey, get, setMany }: { reportKey: ReportKey; get:
           </Field>
         ))}
         {config.category && <CategoryField value={get("categoryId")} onChange={(v) => setMany({ categoryId: v })} />}
+        {config.supplier && (
+          <Field id="r-supplier" label="Fournisseur">
+            {/* Le nom reste dans l'adresse pour l'afficher sans nouvelle recherche ; seul l'identifiant est envoyé à l'API. */}
+            <SupplierPicker
+              id="r-supplier"
+              value={get("supplierId") ? { id: get("supplierId"), name: get("fournisseur") } : null}
+              onChange={(s) => setMany({ supplierId: s?.id ?? "", fournisseur: s?.name ?? "" })}
+            />
+          </Field>
+        )}
       </div>
     </div>
   );

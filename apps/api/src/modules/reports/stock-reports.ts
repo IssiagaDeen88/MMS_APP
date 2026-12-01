@@ -1,8 +1,10 @@
 import {
+  INVENTORY_REPORT_VIEWS,
   REPORT_MAX_ROWS,
   STOCK_ALERT_FILTERS,
   STOCK_MOVEMENT_LABELS,
   STOCK_VALUATION_FILTERS,
+  inventoriesReportSchema,
   stockAlertsReportSchema,
   stockMovementsReportSchema,
   stockValuationReportSchema,
@@ -312,5 +314,151 @@ export async function stockMovementsReport(auth: AuthContext, rawQuery: unknown)
     totals: null,
     truncated,
     emptyMessage: "Aucun mouvement de stock sur cette période.",
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Inventaires validés sur une période
+// ---------------------------------------------------------------------------
+
+/**
+ * Un inventaire compte à sa date de validation. Les écarts sont ceux enregistrés à la validation
+ * (mouvements « Inventaire ») : manquant = stock compté inférieur au stock attendu, valorisé au coût moyen.
+ */
+export async function inventoriesReport(auth: AuthContext, rawQuery: unknown): Promise<ReportBody> {
+  const query = inventoriesReportSchema.parse(rawQuery);
+  const period = reportPeriod(query.from, query.to);
+
+  const inventories = await prisma.$queryRaw<
+    {
+      id: string;
+      validatedAt: Date;
+      note: string | null;
+      branch: string;
+      createdBy: string | null;
+      validatedBy: string | null;
+      counted: bigint;
+      gaps: bigint | null;
+      loss: Prisma.Decimal | null;
+      gain: Prisma.Decimal | null;
+    }[]
+  >`
+    SELECT i."id", i."validatedAt", i."note", b."name" AS "branch", cu."fullName" AS "createdBy", vu."fullName" AS "validatedBy",
+           (SELECT COUNT(*) FROM "inventory_lines" l WHERE l."inventoryId" = i."id" AND l."countedQty" IS NOT NULL) AS "counted",
+           m.gaps, m.loss, m.gain
+    FROM "inventories" i
+    JOIN "branches" b ON b."id" = i."branchId"
+    LEFT JOIN "users" cu ON cu."id" = i."createdById"
+    LEFT JOIN "users" vu ON vu."id" = i."validatedById"
+    LEFT JOIN (
+      SELECT "sourceId", COUNT(*) AS gaps,
+             SUM(CASE WHEN "quantity" < 0 THEN -"quantity" * "unitCost" ELSE 0 END) AS loss,
+             SUM(CASE WHEN "quantity" > 0 THEN "quantity" * "unitCost" ELSE 0 END) AS gain
+      FROM "stock_movements"
+      WHERE "companyId" = ${auth.companyId}::uuid AND "sourceType" = 'inventory'
+      GROUP BY 1
+    ) m ON m."sourceId" = i."id"
+    WHERE i."companyId" = ${auth.companyId}::uuid AND i."status" = 'VALIDATED' AND i."validatedAt" >= ${period.gte} AND i."validatedAt" < ${period.lt}
+    ORDER BY i."validatedAt" ASC
+    LIMIT ${REPORT_MAX_ROWS + 1}`;
+
+  const kept = inventories.slice(0, REPORT_MAX_ROWS);
+  const sum = { counted: 0, gaps: 0, loss: 0, gain: 0 };
+  const perInventory = kept.map((i) => {
+    const line = { counted: n(i.counted), gaps: n(i.gaps), loss: Math.round(n(i.loss)), gain: Math.round(n(i.gain)) };
+    for (const k of Object.keys(sum) as (keyof typeof sum)[]) sum[k] += line[k];
+    return { ...i, ...line };
+  });
+  const summary: ReportBody["summary"] = [
+    { label: "Inventaires validés", value: kept.length, type: "count" },
+    { label: "Produits comptés", value: sum.counted, type: "count" },
+    { label: "Produits avec un écart", value: sum.gaps, type: "count" },
+    { label: "Valeur des manquants", value: sum.loss, type: "money" },
+    { label: "Valeur des surplus", value: sum.gain, type: "money" },
+    { label: "Écart net", value: sum.gain - sum.loss, type: "money" },
+  ];
+  const filters = [
+    { label: "Période", value: period.label },
+    { label: "Affichage", value: INVENTORY_REPORT_VIEWS[query.affichage] },
+  ];
+
+  if (query.affichage === "inventaires") {
+    return {
+      filters,
+      summary,
+      columns: [
+        { key: "date", header: "Validé le", type: "datetime" },
+        { key: "branch", header: "Agence", type: "text" },
+        { key: "note", header: "Note", type: "text", width: 2 },
+        { key: "counted", header: "Produits comptés", type: "count" },
+        { key: "gaps", header: "Avec écart", type: "count" },
+        { key: "loss", header: "Manquants", type: "money" },
+        { key: "gain", header: "Surplus", type: "money" },
+        { key: "net", header: "Écart net", type: "money" },
+        { key: "createdBy", header: "Ouvert par", type: "text" },
+        { key: "validatedBy", header: "Validé par", type: "text" },
+      ],
+      rows: perInventory.map((i) => ({
+        date: i.validatedAt.toISOString(),
+        branch: i.branch,
+        note: i.note,
+        counted: i.counted,
+        gaps: i.gaps,
+        loss: i.loss,
+        gain: i.gain,
+        net: i.gain - i.loss,
+        createdBy: i.createdBy ?? "—",
+        validatedBy: i.validatedBy ?? "—",
+      })),
+      totals: { counted: sum.counted, gaps: sum.gaps, loss: sum.loss, gain: sum.gain, net: sum.gain - sum.loss },
+      truncated: inventories.length > REPORT_MAX_ROWS,
+      emptyMessage: "Aucun inventaire validé sur cette période.",
+    };
+  }
+
+  // Détail : une ligne par produit dont le stock compté diffère du stock attendu.
+  const details = kept.length
+    ? await prisma.$queryRaw<
+        { validatedAt: Date; reference: string; name: string; unit: string | null; expectedQty: Prisma.Decimal; countedQty: Prisma.Decimal | null; quantity: Prisma.Decimal; unitCost: bigint }[]
+      >`
+        SELECT i."validatedAt", p."reference", p."name", u."symbol" AS "unit", l."expectedQty", l."countedQty", m."quantity", m."unitCost"
+        FROM "stock_movements" m
+        JOIN "inventories" i ON i."id" = m."sourceId"
+        JOIN "inventory_lines" l ON l."inventoryId" = i."id" AND l."productId" = m."productId"
+        JOIN "products" p ON p."id" = m."productId"
+        LEFT JOIN "units" u ON u."id" = p."unitId"
+        WHERE m."companyId" = ${auth.companyId}::uuid AND m."sourceType" = 'inventory'
+          AND i."id" IN (${Prisma.join(kept.map((i) => Prisma.sql`${i.id}::uuid`))})
+        ORDER BY i."validatedAt" ASC, p."name" ASC
+        LIMIT ${REPORT_MAX_ROWS + 1}`
+    : [];
+  return {
+    filters,
+    summary,
+    columns: [
+      { key: "date", header: "Inventaire du", type: "date" },
+      { key: "reference", header: "Référence", type: "text" },
+      { key: "name", header: "Produit", type: "text", width: 2 },
+      { key: "unit", header: "Unité", type: "text" },
+      { key: "expected", header: "Attendu", type: "quantity" },
+      { key: "counted", header: "Compté", type: "quantity" },
+      { key: "difference", header: "Écart", type: "quantity" },
+      { key: "unitCost", header: "Coût unitaire", type: "money" },
+      { key: "value", header: "Valeur de l'écart", type: "money" },
+    ],
+    rows: details.slice(0, REPORT_MAX_ROWS).map((d) => ({
+      date: d.validatedAt.toISOString(),
+      reference: d.reference,
+      name: d.name,
+      unit: d.unit,
+      expected: round3(n(d.expectedQty)),
+      counted: round3(n(d.countedQty)),
+      difference: round3(n(d.quantity)),
+      unitCost: n(d.unitCost),
+      value: Math.round(n(d.quantity) * n(d.unitCost)),
+    })),
+    totals: { value: sum.gain - sum.loss },
+    truncated: details.length > REPORT_MAX_ROWS || inventories.length > REPORT_MAX_ROWS,
+    emptyMessage: "Aucun écart d'inventaire sur cette période.",
   };
 }

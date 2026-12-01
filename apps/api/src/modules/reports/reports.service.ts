@@ -7,7 +7,8 @@ import { renderPdf } from "./render-pdf.js";
 import { renderXlsx } from "./render-xlsx.js";
 import { reportLogo } from "./report-layout.js";
 import { salesByPeriodReport, salesByProductReport, salesJournalReport, salesPaymentsReport } from "./sales-reports.js";
-import { stockAlertsReport, stockMovementsReport, stockValuationReport } from "./stock-reports.js";
+import { purchaseReceiptsReport, purchasesBySupplierReport } from "./purchase-reports.js";
+import { inventoriesReport, stockAlertsReport, stockMovementsReport, stockValuationReport } from "./stock-reports.js";
 
 /**
  * Rapports (section 4.9). Un rapport est calculé une seule fois, puis :
@@ -26,6 +27,9 @@ const BUILDERS: Record<ReportKey, (auth: AuthContext, query: unknown) => Promise
   "stock-alertes": stockAlertsReport,
   "stock-valorisation": stockValuationReport,
   "stock-mouvements": stockMovementsReport,
+  "stock-inventaires": inventoriesReport,
+  "achats-fournisseurs": purchasesBySupplierReport,
+  "achats-receptions": purchaseReceiptsReport,
 };
 
 export interface ReportFile {

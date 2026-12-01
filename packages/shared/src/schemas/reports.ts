@@ -7,7 +7,7 @@ import { STOCK_MOVEMENT_TYPES } from "./stock.js";
  * puis l'envoie tel quel pour l'aperçu (JSON) ou le met en page en PDF (A4) ou en Excel (.xlsx).
  */
 
-export const REPORT_GROUPS = { ventes: "Ventes", stock: "Stock" } as const;
+export const REPORT_GROUPS = { ventes: "Ventes", achats: "Achats", stock: "Stock" } as const;
 export type ReportGroup = keyof typeof REPORT_GROUPS;
 
 export const REPORTS = {
@@ -35,6 +35,18 @@ export const REPORTS = {
     description: "Liste des factures de la période : client, vendeur, montant, encaissé, reste dû et modes de paiement.",
     file: "journal-des-ventes",
   },
+  "achats-fournisseurs": {
+    group: "achats",
+    title: "Achats par fournisseur",
+    description: "Pour chaque fournisseur : commandé, reçu, retourné, facturé et réglé sur la période, et ce que nous lui devons aujourd'hui.",
+    file: "achats-par-fournisseur",
+  },
+  "achats-receptions": {
+    group: "achats",
+    title: "Journal des réceptions",
+    description: "Marchandises reçues sur la période : bon de réception, fournisseur, commande, valeur, retours et facture.",
+    file: "journal-des-receptions",
+  },
   "stock-alertes": {
     group: "stock",
     title: "Produits en rupture et à réapprovisionner",
@@ -52,6 +64,12 @@ export const REPORTS = {
     title: "Mouvements de stock",
     description: "Entrées et sorties sur une période : réceptions, ventes, retours, inventaires, corrections.",
     file: "mouvements-stock",
+  },
+  "stock-inventaires": {
+    group: "stock",
+    title: "Inventaires",
+    description: "Inventaires validés sur la période : produits comptés, écarts en quantité et en valeur (manquants et surplus).",
+    file: "inventaires",
   },
 } as const satisfies Record<string, { group: ReportGroup; title: string; description: string; file: string }>;
 export type ReportKey = keyof typeof REPORTS;
@@ -124,6 +142,20 @@ export const stockMovementsReportSchema = z
     ...periodShape,
     type: z.enum(STOCK_MOVEMENT_TYPES, { error: "Type de mouvement inconnu." }).optional(),
     productId: z.uuid({ error: "Produit invalide." }).optional(),
+  })
+  .refine(...periodOrder);
+
+export const purchasesBySupplierReportSchema = z.object(periodShape).refine(...periodOrder);
+
+export const purchaseReceiptsReportSchema = z
+  .object({ ...periodShape, supplierId: z.uuid({ error: "Fournisseur invalide." }).optional() })
+  .refine(...periodOrder);
+
+export const INVENTORY_REPORT_VIEWS = { inventaires: "Un inventaire par ligne", ecarts: "Détail des écarts par produit" } as const;
+export const inventoriesReportSchema = z
+  .object({
+    ...periodShape,
+    affichage: z.enum(Object.keys(INVENTORY_REPORT_VIEWS) as [keyof typeof INVENTORY_REPORT_VIEWS, ...(keyof typeof INVENTORY_REPORT_VIEWS)[]]).default("inventaires"),
   })
   .refine(...periodOrder);
 
