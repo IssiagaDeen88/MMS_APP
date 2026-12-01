@@ -206,6 +206,23 @@ export interface LookupProduct {
   stock: number;
 }
 
+export type RestockState = "tous" | "rupture" | "faible";
+
+/** Produit en rupture ou sous son seuil d'alerte (bouton « Voir les produits en rupture »). */
+export interface RestockItem {
+  id: string;
+  name: string;
+  reference: string;
+  unit: string | null;
+  allowsDecimal: boolean;
+  state: "out" | "low";
+  stock: number;
+  threshold: number;
+  suggestedQuantity: number | null;
+  unitCost: number | null;
+  lastSupplier: { id: string; name: string } | null;
+}
+
 export interface LookupSupplier {
   id: string;
   name: string;
@@ -272,7 +289,19 @@ export const useProductLookup = (q: string, enabled = true) =>
     enabled,
   });
 
-export const useSupplierLookup = (q: string, enabled = true) =>
+export const useRestockSuggestions = (etat: RestockState, supplierId: string | null, enabled = true) =>
+  useQuery({
+    queryKey: ["purchases", "lookup", "restock", etat, supplierId],
+    queryFn: ({ signal }) =>
+      api.request<{ items: RestockItem[]; truncated: boolean }>(
+        `/purchases/lookup/restock?etat=${etat}${supplierId ? `&supplierId=${encodeURIComponent(supplierId)}` : ""}`,
+        { signal },
+      ),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+
+export const useSupplierLookup =(q: string, enabled = true) =>
   useQuery({
     queryKey: ["purchases", "lookup", "suppliers", q],
     queryFn: ({ signal }) => api.request<LookupSupplier[]>(`/purchases/lookup/suppliers?q=${encodeURIComponent(q)}`, { signal }),

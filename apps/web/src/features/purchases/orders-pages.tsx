@@ -1,5 +1,5 @@
 import { formatGnf, PURCHASE_ORDER_STATUS_LABELS, type PurchaseOrderStatus } from "@micka/shared";
-import { AlertCircle, ArrowLeft, Ban, CheckCheck, ClipboardList, Loader2, PackageCheck, Pencil, Plus, Printer, Save, Send, Trash2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, Ban, CheckCheck, ClipboardList, Loader2, PackageCheck, PackageX, Pencil, Plus, Printer, Save, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
@@ -7,15 +7,27 @@ import { Field } from "@/components/form-section";
 import { GnfInput } from "@/components/gnf-input";
 import { Pagination } from "@/components/pagination";
 import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAuth } from "@/features/auth/auth-context";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { usePurchaseOrder, usePurchaseOrderActions, usePurchaseOrders, type LineProduct, type PurchaseOrder } from "./api";
+import {
+  usePurchaseOrder,
+  usePurchaseOrderActions,
+  usePurchaseOrders,
+  useRestockSuggestions,
+  type LineProduct,
+  type PurchaseOrder,
+  type RestockItem,
+  type RestockState,
+} from "./api";
 import {
   dateOnly,
   Empty,
@@ -212,6 +224,7 @@ function OrderEditor({ order }: { order?: PurchaseOrder }) {
   const [note, setNote] = useState(order?.note ?? "");
   const [lines, setLines] = useState<DraftLine[]>(order ? order.items.map((i) => ({ product: i.product, quantity: String(i.quantity), unitCost: i.unitCost })) : []);
   const [error, setError] = useState<string | null>(null);
+  const [restockOpen, setRestockOpen] = useState(false);
   const pending = create.isPending || update.isPending || place.isPending;
 
   const parsed = lines.map((l) => {
@@ -245,6 +258,24 @@ function OrderEditor({ order }: { order?: PurchaseOrder }) {
   }
 
   const setLine = (index: number, patch: Partial<DraftLine>) => setLines((ls) => ls.map((l, i) => (i === index ? { ...l, ...patch } : l)));
+
+  /** Ajoute les produits cochés dans la fenêtre « produits en rupture ». */
+  function addRestock(items: RestockItem[]) {
+    setLines((ls) => [
+      ...ls,
+      ...items
+        .filter((it) => !ls.some((l) => l.product.id === it.id))
+        .map((it) => ({
+          product: { id: it.id, name: it.name, reference: it.reference, unit: it.unit, allowsDecimal: it.allowsDecimal },
+          quantity: String(it.suggestedQuantity ?? 1).replace(".", ","),
+          unitCost: it.unitCost,
+        })),
+    ]);
+    // Sans fournisseur choisi : on reprend le dernier fournisseur s'il est le même pour tous les produits ajoutés.
+    const suppliers = new Set(items.map((it) => it.lastSupplier?.id ?? ""));
+    if (!supplier && suppliers.size === 1 && items[0]?.lastSupplier) setSupplier(items[0].lastSupplier);
+    toast.success(`${items.length} produit${items.length > 1 ? "s" : ""} ajouté${items.length > 1 ? "s" : ""} à la commande.`);
+  }
 
   return (
     <div className="space-y-5">
@@ -282,12 +313,28 @@ function OrderEditor({ order }: { order?: PurchaseOrder }) {
       </Card>
 
       <Card className="p-5">
-        <h2 className="mb-3 font-semibold">Produits commandés</h2>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">Produits commandés</h2>
+          {hasPermission("purchases.create") && (
+            <Button type="button" variant="outline" size="sm" onClick={() => setRestockOpen(true)}>
+              <PackageX />
+              Voir les produits en rupture
+            </Button>
+          )}
+        </div>
         <ProductPicker
           id="add-product"
           exclude={lines.map((l) => l.product.id)}
           onPick={(p) => setLines((ls) => [...ls, { product: { id: p.id, name: p.name, reference: p.reference, unit: p.unit, allowsDecimal: p.allowsDecimal }, quantity: "1", unitCost: p.purchasePrice }])}
         />
+        {restockOpen && (
+          <RestockDialog
+            supplier={supplier}
+            exclude={lines.map((l) => l.product.id)}
+            onClose={() => setRestockOpen(false)}
+            onAdd={addRestock}
+          />
+        )}
         {lines.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">Recherchez un produit ci-dessus pour l'ajouter. Le coût proposé est le dernier prix d'achat.</p>
         ) : (
@@ -339,6 +386,148 @@ function OrderEditor({ order }: { order?: PurchaseOrder }) {
         )}
       </div>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Fenêtre « Produits en rupture » : cocher des produits à réapprovisionner
+// ---------------------------------------------------------------------------
+
+function RestockDialog({
+  supplier,
+  exclude,
+  onClose,
+  onAdd,
+}: {
+  supplier: { id: string; name: string } | null;
+  exclude: string[];
+  onClose: () => void;
+  onAdd: (items: RestockItem[]) => void;
+}) {
+  const [etat, setEtat] = useState<RestockState>("tous");
+  const [onlySupplier, setOnlySupplier] = useState(!!supplier);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const restock = useRestockSuggestions(etat, onlySupplier && supplier ? supplier.id : null);
+
+  const items = restock.data?.items ?? [];
+  const available = items.filter((it) => !exclude.includes(it.id));
+  const chosen = available.filter((it) => selected.has(it.id));
+  const allChecked = available.length > 0 && chosen.length === available.length;
+
+  const toggle = (id: string, on: boolean) =>
+    setSelected((s) => {
+      const next = new Set(s);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90vh] max-w-4xl grid-rows-[auto_auto_auto_1fr_auto] overflow-hidden">
+        <DialogTitle>Produits en rupture ou en stock faible</DialogTitle>
+        <DialogDescription>
+          Cochez les produits à commander. La quantité proposée ramène le stock au seuil d'alerte ; le coût est le dernier prix d'achat.
+        </DialogDescription>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <NativeSelect value={etat} onChange={(e) => setEtat(e.target.value as RestockState)} aria-label="État du stock">
+            <option value="tous">Rupture et stock faible</option>
+            <option value="rupture">En rupture seulement</option>
+            <option value="faible">Stock faible seulement</option>
+          </NativeSelect>
+          {supplier && (
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={onlySupplier} onCheckedChange={(c) => setOnlySupplier(c === true)} />
+              Seulement les produits achetés en dernier chez {supplier.name}
+            </label>
+          )}
+        </div>
+
+        <div className="min-h-0 overflow-auto rounded-lg border">
+          {restock.isError ? (
+            <div className="p-4">
+              <LoadError error={restock.error} fallback="Impossible de charger les produits en rupture." />
+            </div>
+          ) : !restock.data ? (
+            <Loading />
+          ) : items.length === 0 ? (
+            <p className="py-10 text-center text-sm text-muted-foreground">Aucun produit en rupture ou sous son seuil d'alerte.</p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="w-10">
+                    <Checkbox
+                      aria-label="Tout cocher"
+                      checked={allChecked ? true : chosen.length > 0 ? "indeterminate" : false}
+                      onCheckedChange={(c) => setSelected(c === true ? new Set(available.map((it) => it.id)) : new Set())}
+                    />
+                  </TableHead>
+                  <TableHead>Produit</TableHead>
+                  <TableHead>État</TableHead>
+                  <TableHead className="text-right">Stock / seuil</TableHead>
+                  <TableHead className="text-right">À commander</TableHead>
+                  <TableHead className="text-right">Coût</TableHead>
+                  <TableHead>Dernier fournisseur</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {items.map((it) => {
+                  const already = exclude.includes(it.id);
+                  return (
+                    <TableRow key={it.id} className={already ? "opacity-50" : "cursor-pointer"} onClick={() => !already && toggle(it.id, !selected.has(it.id))}>
+                      <TableCell onClick={(e) => e.stopPropagation()}>
+                        <Checkbox
+                          aria-label={`Choisir ${it.name}`}
+                          disabled={already}
+                          checked={already || selected.has(it.id)}
+                          onCheckedChange={(c) => toggle(it.id, c === true)}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <p className="font-medium">{it.name}</p>
+                        <p className="text-xs text-muted-foreground">{already ? "Déjà dans la commande" : it.reference}</p>
+                      </TableCell>
+                      <TableCell>{it.state === "out" ? <Badge variant="destructive">Rupture</Badge> : <Badge variant="warning">Faible</Badge>}</TableCell>
+                      <TableCell className="text-right whitespace-nowrap">
+                        {qty(it.stock)} / {qty(it.threshold)} <span className="text-xs text-muted-foreground">{it.unit}</span>
+                      </TableCell>
+                      <TableCell className="text-right whitespace-nowrap">{it.suggestedQuantity !== null ? qty(it.suggestedQuantity) : "—"}</TableCell>
+                      <TableCell className="text-right whitespace-nowrap">{it.unitCost !== null ? formatGnf(it.unitCost) : "—"}</TableCell>
+                      <TableCell className="text-muted-foreground">{it.lastSupplier?.name ?? "—"}</TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-muted-foreground">
+            {restock.data?.truncated && "Liste limitée aux 500 premiers produits. "}
+            Sans seuil d'alerte, la quantité ajoutée est 1 : corrigez-la dans la commande.
+          </p>
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" onClick={onClose}>
+              Fermer
+            </Button>
+            <Button
+              type="button"
+              disabled={chosen.length === 0}
+              onClick={() => {
+                onAdd(chosen);
+                onClose();
+              }}
+            >
+              <Plus />
+              {chosen.length > 1 ? `Ajouter ${chosen.length} produits` : "Ajouter le produit"}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 

@@ -135,6 +135,10 @@ purchasesLookupRouter.use(authenticate(), requirePermission("purchases.view"));
 purchasesLookupRouter.get("/products", async (req, res) => {
   res.json(await lookup.searchPurchaseProducts(getAuth(req), req.query));
 });
+/** Produits en rupture ou sous le seuil d'alerte, pour préremplir une commande. */
+purchasesLookupRouter.get("/restock", requirePermission("purchases.create"), async (req, res) => {
+  res.json(await lookup.restockSuggestions(getAuth(req), req.query));
+});
 purchasesLookupRouter.get("/suppliers", async (req, res) => {
   res.json(await lookup.searchPurchaseSuppliers(getAuth(req), req.query));
 });
