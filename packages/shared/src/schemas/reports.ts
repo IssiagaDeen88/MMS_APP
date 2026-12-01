@@ -7,7 +7,7 @@ import { STOCK_MOVEMENT_TYPES } from "./stock.js";
  * puis l'envoie tel quel pour l'aperçu (JSON) ou le met en page en PDF (A4) ou en Excel (.xlsx).
  */
 
-export const REPORT_GROUPS = { ventes: "Ventes", achats: "Achats", stock: "Stock", prestations: "Prestations" } as const;
+export const REPORT_GROUPS = { ventes: "Ventes", achats: "Achats", stock: "Stock", prestations: "Prestations", finances: "Finances" } as const;
 export type ReportGroup = keyof typeof REPORT_GROUPS;
 
 export const REPORTS = {
@@ -82,6 +82,24 @@ export const REPORTS = {
     title: "Prestations par service",
     description: "Nombre de prestations, livraisons et chiffre d'affaires de chaque service ou catégorie de services.",
     file: "prestations-par-service",
+  },
+  "finances-recettes-depenses": {
+    group: "finances",
+    title: "Recettes et dépenses",
+    description: "Argent encaissé (ventes, règlements, prestations) et argent sorti (dépenses par catégorie, fournisseurs), avec le résultat de la période.",
+    file: "recettes-depenses",
+  },
+  "finances-modes": {
+    group: "finances",
+    title: "État par mode de paiement",
+    description: "Pour chaque mode (espèces, mobile money, banque…) : solde au début, reçu, sorti, transferts et solde à la fin de la période.",
+    file: "etat-par-mode",
+  },
+  "finances-clotures": {
+    group: "finances",
+    title: "Clôtures de caisse",
+    description: "Chaque clôture de la période : caisse, caissier, et pour chaque mode le montant attendu, le montant constaté et l'écart.",
+    file: "clotures-de-caisse",
   },
 } as const satisfies Record<string, { group: ReportGroup; title: string; description: string; file: string }>;
 export type ReportKey = keyof typeof REPORTS;
@@ -191,6 +209,23 @@ export const servicesByServiceReportSchema = z
   .object({
     ...periodShape,
     regroupement: z.enum(Object.keys(SERVICE_REPORT_GROUPINGS) as [keyof typeof SERVICE_REPORT_GROUPINGS, ...(keyof typeof SERVICE_REPORT_GROUPINGS)[]]).default("service"),
+  })
+  .refine(...periodOrder);
+
+export const incomeExpenseReportSchema = z.object(periodShape).refine(...periodOrder);
+export const paymentMethodsReportSchema = z.object(periodShape).refine(...periodOrder);
+
+export const CASH_CLOSING_FILTERS = {
+  toutes: "Toutes les clôtures",
+  avec_ecart: "Avec un écart",
+  a_valider: "Écart à valider",
+  a_compter: "Comptage à faire (clôture automatique)",
+  validees: "Validées",
+} as const;
+export const cashClosingsReportSchema = z
+  .object({
+    ...periodShape,
+    etat: z.enum(Object.keys(CASH_CLOSING_FILTERS) as [keyof typeof CASH_CLOSING_FILTERS, ...(keyof typeof CASH_CLOSING_FILTERS)[]]).default("toutes"),
   })
   .refine(...periodOrder);
 

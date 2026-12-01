@@ -1,4 +1,5 @@
 import {
+  CASH_CLOSING_FILTERS,
   INVENTORY_REPORT_VIEWS,
   REPORT_GROUPS,
   REPORT_KEYS,
@@ -23,10 +24,13 @@ import {
 import {
   ArrowLeft,
   ArrowLeftRight,
+  Banknote,
+  Calculator,
   CalendarDays,
   ChevronRight,
   ClipboardCheck,
   ClipboardList,
+  Coins,
   FileSpreadsheet,
   FileText,
   Loader2,
@@ -73,6 +77,9 @@ const ICONS: Record<ReportKey, LucideIcon> = {
   "achats-receptions": PackageCheck,
   "prestations-journal": ClipboardList,
   "prestations-services": Wrench,
+  "finances-recettes-depenses": Calculator,
+  "finances-modes": Coins,
+  "finances-clotures": Banknote,
 };
 
 /** Lignes affichées dans l'aperçu ; le fichier téléchargé contient tout. */
@@ -232,6 +239,9 @@ const FILTERS: Record<ReportKey, { period?: boolean; selects?: SelectFilter[]; c
   "achats-receptions": { period: true, supplier: true },
   "prestations-journal": { period: true, selects: [{ key: "etat", label: "Prestations", options: SERVICE_JOURNAL_FILTERS, fallback: "toutes" }] },
   "prestations-services": { period: true, selects: [{ key: "regroupement", label: "Regroupement", options: SERVICE_REPORT_GROUPINGS, fallback: "service" }] },
+  "finances-recettes-depenses": { period: true },
+  "finances-modes": { period: true },
+  "finances-clotures": { period: true, selects: [{ key: "etat", label: "Clôtures", options: CASH_CLOSING_FILTERS, fallback: "toutes" }] },
 };
 
 /** Filtres envoyés à l'API, déduits de la liste ci-dessus. */
@@ -354,6 +364,9 @@ const STATE_TONES: Record<string, string> = {
   "En retard": "bg-destructive/10 text-destructive",
   Livré: "bg-green-500/15 text-green-800 dark:text-green-300",
   Annulé: "bg-muted text-muted-foreground",
+  Validée: "bg-green-500/15 text-green-800 dark:text-green-300",
+  "À valider": "bg-amber-500/15 text-amber-800 dark:text-amber-300",
+  "Comptage à faire": "bg-destructive/10 text-destructive",
 };
 
 function ReportPreview({ report, fetching }: { report: ReportData; fetching: boolean }) {
