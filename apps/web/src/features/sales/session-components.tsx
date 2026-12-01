@@ -32,6 +32,7 @@ export function SessionStatusBadge({ status, needsCount }: { status: CashSession
 /** Ouverture de session : choix de la caisse et fond de caisse. */
 export function OpenSessionCard() {
   const { hasPermission } = useAuth();
+  const isAdmin = useMe().isSystemAdmin;
   const registers = useRegisters();
   const { open } = useSessionMutations();
   const info = useCurrentSessionInfo();
@@ -102,6 +103,11 @@ export function OpenSessionCard() {
           <div className="flex justify-center py-6 text-muted-foreground">
             <Loader2 className="animate-spin" />
           </div>
+        ) : (registers.data?.length ?? 0) === 0 && !isAdmin ? (
+          <Alert>
+            <Settings />
+            <span>Aucune caisse ne vous est attribuée : demandez à l'administrateur de vous en attribuer une (Paramètres → Caisses).</span>
+          </Alert>
         ) : (registers.data?.length ?? 0) === 0 ? (
           <Alert>
             <Settings />

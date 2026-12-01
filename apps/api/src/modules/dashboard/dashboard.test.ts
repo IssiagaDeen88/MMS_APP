@@ -2,7 +2,7 @@ import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../app.js";
 import { prisma } from "../../lib/prisma.js";
-import { ADMIN_PASSWORD, bearerFor, createUser, resetDatabase, seedAdmin } from "../../test/helpers.js";
+import { ADMIN_PASSWORD, assignRegister, bearerFor, createUser, resetDatabase, seedAdmin } from "../../test/helpers.js";
 
 /** Tableau de bord : chaque indicateur au franc près, alertes, graphique, masquage selon les droits. */
 
@@ -135,7 +135,9 @@ describe("Tableau de bord", () => {
     const cashier = await createUser({ username: "caissier", permissions: ["dashboard.view", "sales.view", "sales.create", "cash.open_close", "cash.collect"] });
     await prisma.rolePermission.updateMany({ where: { role: { users: { some: { userId: cashier.id } } }, permission: "sales.view" }, data: { scope: "OWN" } });
     const c = await bearerFor(app, "caissier", "Utilisateur2026");
-    await call(c).post("/api/cash/sessions").send({ cashRegisterId: (await prisma.cashRegister.create({ data: { branchId: (await prisma.branch.findFirstOrThrow()).id, name: "Caisse 2" } })).id });
+    const register2 = await prisma.cashRegister.create({ data: { branchId: (await prisma.branch.findFirstOrThrow()).id, name: "Caisse 2" } });
+    await assignRegister(register2.id, cashier.id);
+    await call(c).post("/api/cash/sessions").send({ cashRegisterId: register2.id });
     await sell(c, "Coca-Cola 33 cl", 1, [{ method: "Espèces", amount: 6000 }]);
 
     const mine = await dashboard(c);

@@ -52,7 +52,7 @@ export async function createUser(options: {
       permissions: { create: (options.permissions ?? []).map((permission) => ({ permission })) },
     },
   });
-  return prisma.user.create({
+  const user = await prisma.user.create({
     data: {
       companyId: company.id,
       fullName: `Utilisateur ${options.username}`,
@@ -63,6 +63,15 @@ export async function createUser(options: {
       roles: { create: { roleId: role.id } },
     },
   });
+  // Les caisses déjà créées lui sont attribuées (voir assignRegister pour une caisse créée ensuite).
+  const registers = await prisma.cashRegister.findMany({ where: { branch: { companyId: company.id } }, select: { id: true } });
+  await prisma.cashRegisterUser.createMany({ data: registers.map((r) => ({ cashRegisterId: r.id, userId: user.id })) });
+  return user;
+}
+
+/** Attribue une caisse à un employé (seuls les employés attribués peuvent l'ouvrir). */
+export async function assignRegister(cashRegisterId: string, userId: string) {
+  await prisma.cashRegisterUser.createMany({ data: [{ cashRegisterId, userId }], skipDuplicates: true });
 }
 
 /** Connexion (client mobile) et en-tête Authorization prêt à l'emploi. */

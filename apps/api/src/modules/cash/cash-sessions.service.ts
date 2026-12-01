@@ -217,7 +217,8 @@ export async function listSessions(auth: AuthContext, rawQuery: unknown) {
 export async function listRegistersForOpening(auth: AuthContext) {
   await autoCloseExpiredSessions(new Date(), { companyId: auth.companyId });
   const registers = await prisma.cashRegister.findMany({
-    where: { branch: { companyId: auth.companyId }, isActive: true },
+    // Un employé ne voit que les caisses qui lui sont attribuées ; l'administrateur les voit toutes.
+    where: { branch: { companyId: auth.companyId }, isActive: true, ...(!auth.isSystemAdmin && { users: { some: { userId: auth.userId } } }) },
     orderBy: { name: "asc" },
     select: {
       id: true,
@@ -243,10 +244,13 @@ export async function openSession(auth: AuthContext, rawInput: unknown, meta: Re
     const id = await prisma.$transaction(async (tx) => {
       const register = await tx.cashRegister.findFirst({
         where: { id: input.cashRegisterId, branch: { companyId: auth.companyId } },
-        select: { name: true, isActive: true },
+        select: { name: true, isActive: true, users: { where: { userId: auth.userId }, select: { userId: true } } },
       });
       if (!register) throw new HttpError(404, "CASH_REGISTER_NOT_FOUND", "Caisse introuvable.");
       if (!register.isActive) throw new HttpError(409, "CASH_REGISTER_INACTIVE", `La caisse « ${register.name} » est désactivée.`);
+      if (!auth.isSystemAdmin && register.users.length === 0) {
+        throw new HttpError(403, "REGISTER_NOT_ASSIGNED", `La caisse « ${register.name} » ne vous est pas attribuée : demandez à l'administrateur.`);
+      }
 
       const mine = await findOpenSession(tx, auth);
       if (mine) throw new HttpError(409, "SESSION_ALREADY_OPEN", `Vous avez déjà une session ouverte sur « ${mine.cashRegister.name} » : clôturez-la d'abord.`);

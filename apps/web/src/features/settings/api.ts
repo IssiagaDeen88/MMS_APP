@@ -65,6 +65,14 @@ export interface CashRegister {
   createdAt: string;
   branch: { id: string; name: string };
   sessionsCount: number;
+  /** Employés autorisés à ouvrir la caisse (l'administrateur les ouvre toutes). */
+  users: { id: string; fullName: string }[];
+}
+
+export interface AssignableUser {
+  id: string;
+  fullName: string;
+  username: string;
 }
 
 const keys = {
@@ -73,6 +81,7 @@ const keys = {
   paymentMethods: ["payment-methods"] as const,
   branches: ["branches"] as const,
   registers: ["cash-registers"] as const,
+  assignableUsers: ["cash-registers", "assignable-users"] as const,
 };
 
 // ---------------------------------------------------------------------------
@@ -93,6 +102,10 @@ export const useBranchList = () =>
 
 export const useCashRegisters = () =>
   useQuery({ queryKey: keys.registers, queryFn: ({ signal }) => api.request<CashRegister[]>("/cash-registers", { signal }) });
+
+/** Employés à qui attribuer une caisse (administrateur). */
+export const useAssignableUsers = () =>
+  useQuery({ queryKey: keys.assignableUsers, queryFn: ({ signal }) => api.request<AssignableUser[]>("/cash-registers/assignable-users", { signal }) });
 
 // ---------------------------------------------------------------------------
 // Écriture
@@ -212,6 +225,11 @@ export function useCashRegisterMutations() {
     update: useMutation({
       mutationFn: ({ id, ...body }: { id: string; name?: string; isActive?: boolean }) =>
         api.request<CashRegister>(`/cash-registers/${id}`, { method: "PATCH", body }),
+      onSuccess: invalidate,
+    }),
+    setUsers: useMutation({
+      mutationFn: ({ id, userIds }: { id: string; userIds: string[] }) =>
+        api.request<CashRegister>(`/cash-registers/${id}/users`, { method: "PUT", body: { userIds } }),
       onSuccess: invalidate,
     }),
   };

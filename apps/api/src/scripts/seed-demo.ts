@@ -291,6 +291,9 @@ async function setup(admin: Actor) {
     const existing = await prisma.cashRegister.findFirst({ where: { name, branch: { companyId: admin.companyId } } });
     registers.push(existing?.id ?? (await api(admin, "post", "/api/cash-registers", { name })).id);
   }
+  // Caisses attribuées : Caisse 1 → caissier 1, Caisse 2 → caissier 2.
+  await api(admin, "put", `/api/cash-registers/${registers[0]}/users`, { userIds: [users.caissier1!.id] });
+  await api(admin, "put", `/api/cash-registers/${registers[1]}/users`, { userIds: [users.caissier2!.id] });
 
   // Unités et catégories (réutilisées si elles existent déjà).
   const units = new Map((await prisma.unit.findMany({ where: { companyId: admin.companyId } })).map((u) => [u.name, u.id]));

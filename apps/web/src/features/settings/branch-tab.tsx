@@ -1,4 +1,4 @@
-import { AlertCircle, Loader2, Pencil, Plus, Power, PowerOff, Wallet } from "lucide-react";
+import { AlertCircle, Loader2, Pencil, Plus, Power, PowerOff, Users, Wallet } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -6,12 +6,14 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useMe } from "@/features/auth/auth-context";
 import { ApiError } from "@/lib/api-client";
 import { applyApiErrors } from "@/lib/form-errors";
 import { cn } from "@/lib/utils";
-import { useBranchList, useCashRegisterMutations, useCashRegisters, useUpdateBranch, type BranchInfo, type CashRegister } from "./api";
+import { useAssignableUsers, useBranchList, useCashRegisterMutations, useCashRegisters, useUpdateBranch, type BranchInfo, type CashRegister } from "./api";
 import { Field, SaveButton, Section } from "@/components/form-section";
 
 const errorMessage = (err: unknown) => (err instanceof ApiError ? err.message : "Une erreur inattendue est survenue.");
@@ -115,10 +117,85 @@ function RegisterDialog({ register, onClose }: { register: CashRegister | "new";
   );
 }
 
+/** Employés autorisés à ouvrir la caisse : choisis par l'administrateur. */
+function RegisterUsersDialog({ register, onClose }: { register: CashRegister; onClose: () => void }) {
+  const candidates = useAssignableUsers();
+  const { setUsers } = useCashRegisterMutations();
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(register.users.map((u) => u.id)));
+  const [error, setError] = useState<string | null>(null);
+
+  const toggle = (id: string, on: boolean) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+
+  async function save() {
+    setError(null);
+    try {
+      await setUsers.mutateAsync({ id: register.id, userIds: [...selected] });
+      toast.success(`Employés de « ${register.name} » enregistrés.`);
+      onClose();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && !setUsers.isPending && onClose()}>
+      <DialogContent className="max-h-[92vh] grid-cols-[minmax(0,1fr)] overflow-y-auto">
+        <DialogTitle>Employés de « {register.name} »</DialogTitle>
+        <DialogDescription>Seuls les employés cochés peuvent ouvrir cette caisse. L'administrateur peut ouvrir toutes les caisses.</DialogDescription>
+        {error && (
+          <Alert variant="destructive">
+            <AlertCircle />
+            <span>{error}</span>
+          </Alert>
+        )}
+        {candidates.isError ? (
+          <Alert variant="destructive">
+            <AlertCircle />
+            <span>{errorMessage(candidates.error)}</span>
+          </Alert>
+        ) : !candidates.data ? (
+          <Loader2 className="size-5 animate-spin text-muted-foreground" />
+        ) : candidates.data.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Aucun employé actif : créez d'abord les comptes dans Utilisateurs.</p>
+        ) : (
+          <div className="divide-y rounded-lg border">
+            {candidates.data.map((u) => (
+              <label key={u.id} className="flex cursor-pointer items-center gap-3 p-3 hover:bg-muted/40">
+                <Checkbox checked={selected.has(u.id)} onCheckedChange={(v) => toggle(u.id, v === true)} />
+                <span className="flex-1">
+                  <span className="font-medium">{u.fullName}</span> <span className="text-xs text-muted-foreground">@{u.username}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        )}
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button variant="outline" onClick={onClose} disabled={setUsers.isPending}>
+            Annuler
+          </Button>
+          <Button onClick={save} disabled={setUsers.isPending || !candidates.data}>
+            {setUsers.isPending && <Loader2 className="animate-spin" />}
+            Enregistrer
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function RegistersSection({ editable }: { editable: boolean }) {
   const registers = useCashRegisters();
   const { update } = useCashRegisterMutations();
   const [editing, setEditing] = useState<CashRegister | "new" | null>(null);
+  const [assigning, setAssigning] = useState<CashRegister | null>(null);
+  // L'attribution des caisses est réservée à l'administrateur.
+  const isAdmin = useMe().isSystemAdmin;
 
   async function toggle(r: CashRegister) {
     try {
@@ -132,7 +209,7 @@ function RegistersSection({ editable }: { editable: boolean }) {
   return (
     <Section
       title="Caisses"
-      description="Points d'encaissement (Caisse 1, Caisse 2…). Leur ouverture et leur clôture se font dans le module Caisses."
+      description="Points d'encaissement (Caisse 1, Caisse 2…). Chaque caisse n'est ouverte que par les employés qui lui sont attribués (et par l'administrateur)."
       actions={
         editable && (
           <Button onClick={() => setEditing("new")} className="shrink-0">
@@ -168,19 +245,32 @@ function RegistersSection({ editable }: { editable: boolean }) {
                   <p className="text-xs text-muted-foreground">
                     {r.branch.name} · {r.sessionsCount} session{r.sessionsCount > 1 ? "s" : ""}
                   </p>
+                  <p className={cn("text-xs", r.users.length ? "text-muted-foreground" : "text-amber-700")}>
+                    {r.users.length ? `Employés : ${r.users.map((u) => u.fullName).join(", ")}` : "Aucun employé attribué : seul l'administrateur peut l'ouvrir."}
+                  </p>
                 </div>
                 {!r.isActive && <Badge variant="muted">Désactivée</Badge>}
               </div>
-              {editable && (
-                <div className="flex gap-1 pl-12 sm:pl-0">
-                  <Button variant="ghost" size="sm" onClick={() => setEditing(r)}>
-                    <Pencil />
-                    Renommer
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={() => toggle(r)} disabled={update.isPending}>
-                    {r.isActive ? <PowerOff /> : <Power />}
-                    {r.isActive ? "Désactiver" : "Réactiver"}
-                  </Button>
+              {(editable || isAdmin) && (
+                <div className="flex flex-wrap gap-1 pl-12 sm:pl-0">
+                  {isAdmin && (
+                    <Button variant="ghost" size="sm" onClick={() => setAssigning(r)}>
+                      <Users />
+                      Employés
+                    </Button>
+                  )}
+                  {editable && (
+                    <>
+                      <Button variant="ghost" size="sm" onClick={() => setEditing(r)}>
+                        <Pencil />
+                        Renommer
+                      </Button>
+                      <Button variant="ghost" size="sm" onClick={() => toggle(r)} disabled={update.isPending}>
+                        {r.isActive ? <PowerOff /> : <Power />}
+                        {r.isActive ? "Désactiver" : "Réactiver"}
+                      </Button>
+                    </>
+                  )}
                 </div>
               )}
             </div>
@@ -188,6 +278,7 @@ function RegistersSection({ editable }: { editable: boolean }) {
         </Card>
       )}
       {editing && <RegisterDialog register={editing} onClose={() => setEditing(null)} />}
+      {assigning && <RegisterUsersDialog register={assigning} onClose={() => setAssigning(null)} />}
     </Section>
   );
 }

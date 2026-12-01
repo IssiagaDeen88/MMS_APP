@@ -203,6 +203,7 @@ model User {
   openedCashSessions  CashSession[]            @relation("CashSessionOpenedBy")
   closedCashSessions  CashSession[]            @relation("CashSessionClosedBy")
   carts               Cart[]
+  cashRegisters       CashRegisterUser[]
 
   @@map("users")
 }
@@ -1153,11 +1154,26 @@ model CashRegister {
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
 
-  branch   Branch        @relation(fields: [branchId], references: [id])
+  branch   Branch             @relation(fields: [branchId], references: [id])
   sessions CashSession[]
+  users    CashRegisterUser[]
 
   @@unique([branchId, name])
   @@map("cash_registers")
+}
+
+/// Employés autorisés à ouvrir une caisse (attribués par l'administrateur, qui ouvre toutes les caisses).
+model CashRegisterUser {
+  cashRegisterId String   @db.Uuid
+  userId         String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  cashRegister CashRegister @relation(fields: [cashRegisterId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([cashRegisterId, userId])
+  @@index([userId])
+  @@map("cash_register_users")
 }
 
 enum CashSessionStatus {

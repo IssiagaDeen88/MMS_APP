@@ -135,6 +135,11 @@ export const cashRegisterSchema = z.object({
   branchId: z.uuid().optional(),
 });
 
+/** Employés autorisés à ouvrir une caisse (remplace la liste entière ; vide = l'administrateur seul). */
+export const cashRegisterUsersSchema = z.object({
+  userIds: z.array(z.uuid({ error: "Employé invalide." })).max(200, { error: "Trop d'employés." }),
+});
+
 export const updateCashRegisterSchema = z
   .object({ name: requiredText("Le nom de la caisse", 60), isActive: z.boolean() })
   .partial()

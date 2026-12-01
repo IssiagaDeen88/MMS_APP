@@ -46,6 +46,7 @@ function call(token: string) {
     get: (path: string) => request(app).get(path).set("Authorization", token),
     post: (path: string) => request(app).post(path).set("Authorization", token),
     patch: (path: string) => request(app).patch(path).set("Authorization", token),
+    put: (path: string) => request(app).put(path).set("Authorization", token),
     delete: (path: string) => request(app).delete(path).set("Authorization", token),
   };
 }
@@ -237,6 +238,33 @@ describe("Clôture automatique des caisses (23 h 55)", () => {
     const counted = await call(chef).post(`/api/cash/sessions/${session.id}/count`).send({ counts, note: "5 000 manquants, caissier prévenu" });
     expect(counted.body).toMatchObject({ status: "VALIDATED", needsCount: false, differenceTotal: -5000 });
     expect((await call(chef).post(`/api/cash/sessions/${session.id}/count`).send({ counts })).body.error.code).toBe("COUNT_NOT_EXPECTED");
+  });
+
+  it("caisses attribuées : l'employé n'ouvre que les siennes ; l'administrateur les attribue et les ouvre toutes", async () => {
+    const c = await cashier();
+    const me = await prisma.user.findUniqueOrThrow({ where: { username: "caissier" } });
+    // Attribution par l'administrateur seulement : Caisse 2 retirée au caissier.
+    expect((await call(c).put(`/api/cash-registers/${register2Id}/users`).send({ userIds: [me.id] })).status).toBe(403);
+    const assigned = await call(admin).put(`/api/cash-registers/${register2Id}/users`).send({ userIds: [] });
+    expect(assigned.body.users).toEqual([]);
+    expect(await prisma.auditLog.count({ where: { action: "cash_register.users", entityId: register2Id } })).toBe(1);
+
+    // Le caissier ne voit plus que Caisse 1 et ne peut pas ouvrir Caisse 2.
+    expect((await call(c).get("/api/cash/registers")).body.map((r: { id: string }) => r.id)).toEqual([registerId]);
+    const refused = await openSession(c, register2Id);
+    expect(refused.status).toBe(403);
+    expect(refused.body.error.code).toBe("REGISTER_NOT_ASSIGNED");
+
+    // L'administrateur voit et ouvre toutes les caisses, même sans attribution.
+    expect((await call(admin).get("/api/cash/registers")).body).toHaveLength(2);
+    expect((await openSession(admin, register2Id, 0)).status).toBe(201);
+
+    // Réattribution : liste des employés proposés (sans l'administrateur), puis ouverture possible.
+    const candidates = (await call(admin).get("/api/cash-registers/assignable-users")).body;
+    expect(candidates.map((u: { username: string }) => u.username)).toEqual(["caissier"]);
+    const back = await call(admin).put(`/api/cash-registers/${registerId}/users`).send({ userIds: [me.id, me.id] });
+    expect(back.body.users).toEqual([{ id: me.id, fullName: "Utilisateur caissier" }]);
+    expect((await openSession(c, registerId)).status).toBe(201);
   });
 
   it("chacun ne voit que sa caisse ; l'administrateur voit celles de tous les employés", async () => {
