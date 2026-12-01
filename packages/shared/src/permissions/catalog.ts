@@ -124,6 +124,7 @@ export const PERMISSIONS = {
 
   // Journal d'audit
   "audit.view": { module: "audit", label: "Consulter le journal d'audit" },
+  "audit.export": { module: "audit", label: "Exporter le journal d'audit", sensitive: true },
 } as const satisfies Record<string, PermissionDefinition>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
