@@ -7,7 +7,7 @@ import { STOCK_MOVEMENT_TYPES } from "./stock.js";
  * puis l'envoie tel quel pour l'aperçu (JSON) ou le met en page en PDF (A4) ou en Excel (.xlsx).
  */
 
-export const REPORT_GROUPS = { ventes: "Ventes", achats: "Achats", stock: "Stock" } as const;
+export const REPORT_GROUPS = { ventes: "Ventes", achats: "Achats", stock: "Stock", prestations: "Prestations" } as const;
 export type ReportGroup = keyof typeof REPORT_GROUPS;
 
 export const REPORTS = {
@@ -70,6 +70,18 @@ export const REPORTS = {
     title: "Inventaires",
     description: "Inventaires validés sur la période : produits comptés, écarts en quantité et en valeur (manquants et surplus).",
     file: "inventaires",
+  },
+  "prestations-journal": {
+    group: "prestations",
+    title: "Prestations par période",
+    description: "Prestations enregistrées sur la période : client, service, employé, statut, montant, versé et reste dû.",
+    file: "prestations-par-periode",
+  },
+  "prestations-services": {
+    group: "prestations",
+    title: "Prestations par service",
+    description: "Nombre de prestations, livraisons et chiffre d'affaires de chaque service ou catégorie de services.",
+    file: "prestations-par-service",
   },
 } as const satisfies Record<string, { group: ReportGroup; title: string; description: string; file: string }>;
 export type ReportKey = keyof typeof REPORTS;
@@ -156,6 +168,29 @@ export const inventoriesReportSchema = z
   .object({
     ...periodShape,
     affichage: z.enum(Object.keys(INVENTORY_REPORT_VIEWS) as [keyof typeof INVENTORY_REPORT_VIEWS, ...(keyof typeof INVENTORY_REPORT_VIEWS)[]]).default("inventaires"),
+  })
+  .refine(...periodOrder);
+
+export const SERVICE_JOURNAL_FILTERS = {
+  toutes: "Toutes les prestations",
+  ouvertes: "Non livrées (en attente, en cours, terminées)",
+  en_retard: "En retard",
+  impayees: "Avec un reste dû",
+  livrees: "Livrées",
+  annulees: "Annulées",
+} as const;
+export const serviceJournalReportSchema = z
+  .object({
+    ...periodShape,
+    etat: z.enum(Object.keys(SERVICE_JOURNAL_FILTERS) as [keyof typeof SERVICE_JOURNAL_FILTERS, ...(keyof typeof SERVICE_JOURNAL_FILTERS)[]]).default("toutes"),
+  })
+  .refine(...periodOrder);
+
+export const SERVICE_REPORT_GROUPINGS = { service: "Par service", categorie: "Par catégorie de services" } as const;
+export const servicesByServiceReportSchema = z
+  .object({
+    ...periodShape,
+    regroupement: z.enum(Object.keys(SERVICE_REPORT_GROUPINGS) as [keyof typeof SERVICE_REPORT_GROUPINGS, ...(keyof typeof SERVICE_REPORT_GROUPINGS)[]]).default("service"),
   })
   .refine(...periodOrder);
 

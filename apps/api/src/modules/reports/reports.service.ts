@@ -8,6 +8,7 @@ import { renderXlsx } from "./render-xlsx.js";
 import { reportLogo } from "./report-layout.js";
 import { salesByPeriodReport, salesByProductReport, salesJournalReport, salesPaymentsReport } from "./sales-reports.js";
 import { purchaseReceiptsReport, purchasesBySupplierReport } from "./purchase-reports.js";
+import { serviceJournalReport, servicesByServiceReport } from "./service-reports.js";
 import { inventoriesReport, stockAlertsReport, stockMovementsReport, stockValuationReport } from "./stock-reports.js";
 
 /**
@@ -30,6 +31,8 @@ const BUILDERS: Record<ReportKey, (auth: AuthContext, query: unknown) => Promise
   "stock-inventaires": inventoriesReport,
   "achats-fournisseurs": purchasesBySupplierReport,
   "achats-receptions": purchaseReceiptsReport,
+  "prestations-journal": serviceJournalReport,
+  "prestations-services": servicesByServiceReport,
 };
 
 export interface ReportFile {

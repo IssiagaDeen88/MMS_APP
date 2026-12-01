@@ -6,6 +6,8 @@ import {
   SALES_GROUPINGS,
   SALES_ITEM_KINDS,
   SALES_JOURNAL_FILTERS,
+  SERVICE_JOURNAL_FILTERS,
+  SERVICE_REPORT_GROUPINGS,
   STOCK_ALERT_FILTERS,
   STOCK_MOVEMENT_LABELS,
   STOCK_MOVEMENT_TYPES,
@@ -24,6 +26,7 @@ import {
   CalendarDays,
   ChevronRight,
   ClipboardCheck,
+  ClipboardList,
   FileSpreadsheet,
   FileText,
   Loader2,
@@ -35,6 +38,7 @@ import {
   Truck,
   Wallet,
   Warehouse,
+  Wrench,
   type LucideIcon,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -67,6 +71,8 @@ const ICONS: Record<ReportKey, LucideIcon> = {
   "stock-inventaires": ClipboardCheck,
   "achats-fournisseurs": Truck,
   "achats-receptions": PackageCheck,
+  "prestations-journal": ClipboardList,
+  "prestations-services": Wrench,
 };
 
 /** Lignes affichées dans l'aperçu ; le fichier téléchargé contient tout. */
@@ -224,6 +230,8 @@ const FILTERS: Record<ReportKey, { period?: boolean; selects?: SelectFilter[]; c
   "stock-inventaires": { period: true, selects: [{ key: "affichage", label: "Affichage", options: INVENTORY_REPORT_VIEWS, fallback: "inventaires" }] },
   "achats-fournisseurs": { period: true },
   "achats-receptions": { period: true, supplier: true },
+  "prestations-journal": { period: true, selects: [{ key: "etat", label: "Prestations", options: SERVICE_JOURNAL_FILTERS, fallback: "toutes" }] },
+  "prestations-services": { period: true, selects: [{ key: "regroupement", label: "Regroupement", options: SERVICE_REPORT_GROUPINGS, fallback: "service" }] },
 };
 
 /** Filtres envoyés à l'API, déduits de la liste ci-dessus. */
@@ -343,6 +351,9 @@ function formatValue(type: ReportValueType, value: ReportCell): string {
 const STATE_TONES: Record<string, string> = {
   Rupture: "bg-destructive/10 text-destructive",
   "Stock faible": "bg-amber-500/15 text-amber-800 dark:text-amber-300",
+  "En retard": "bg-destructive/10 text-destructive",
+  Livré: "bg-green-500/15 text-green-800 dark:text-green-300",
+  Annulé: "bg-muted text-muted-foreground",
 };
 
 function ReportPreview({ report, fetching }: { report: ReportData; fetching: boolean }) {
@@ -392,7 +403,7 @@ function ReportPreview({ report, fetching }: { report: ReportData; fetching: boo
                     const text = formatValue(c.type, row[c.key] ?? null);
                     return (
                       <TableCell key={c.key} className={cn(numeric(c.type) ? "text-right whitespace-nowrap tabular-nums" : c.type === "date" || c.type === "datetime" ? "whitespace-nowrap tabular-nums" : c.width && c.width > 1 ? "min-w-48" : "whitespace-nowrap")}>
-                        {c.key === "state" && STATE_TONES[text] ? <span className={cn("rounded px-1.5 py-0.5 text-xs font-medium", STATE_TONES[text])}>{text}</span> : text}
+                        {(c.key === "state" || c.key === "status") && STATE_TONES[text] ? <span className={cn("rounded px-1.5 py-0.5 text-xs font-medium", STATE_TONES[text])}>{text}</span> : text}
                       </TableCell>
                     );
                   })}
