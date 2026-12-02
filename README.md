@@ -15,6 +15,7 @@ Plateforme intégrée de gestion commerciale et multiservice, développée par *
 apps/
   api/        Backend – Node.js, Express, TypeScript, Prisma, PostgreSQL (à venir)
   web/        Plateforme Web – React, Vite, TypeScript, Tailwind (à venir)
+  mobile/     Application mobile – React Native, Expo (Android en priorité)
 packages/
   shared/     Code commun : types, validation, permissions, calculs GNF (à venir)
 docs/         Cahier des charges et décisions techniques
@@ -49,6 +50,14 @@ docs/         Cahier des charges et décisions techniques
 | `pnpm test` | Lancer les tests |
 | `pnpm --filter @micka/api db:deploy` | Appliquer les migrations à la base du `.env` |
 | `pnpm --filter @micka/api db:seed-demo` | Remplir la **base de développement** avec 30 jours de données de démonstration |
+
+### Application mobile (essais sur téléphone)
+
+1. Installer **Expo Go** sur le téléphone Android (Play Store). Le téléphone et l'ordinateur doivent être sur le **même Wi-Fi**.
+2. Lancer l'API (`pnpm dev`), puis l'application : `pnpm --filter @micka/mobile start`.
+3. Scanner le QR code affiché avec Expo Go. L'application joint l'API de l'ordinateur sur le port 4000
+   (autoriser ce port dans le pare-feu Windows si la connexion échoue).
+4. Autre serveur (recette, production) : définir `EXPO_PUBLIC_API_URL` (ex. `https://api.exemple.gn/api`).
 
 ### Données de démonstration
 

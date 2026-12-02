@@ -1,0 +1,93 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Stack } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { WifiOff } from "lucide-react-native";
+import { useState } from "react";
+import { ActivityIndicator, Image, Text, View } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { Button, styles } from "@/components/ui";
+import { AuthProvider, useAuth } from "@/features/auth/auth-context";
+import { ApiError } from "@/lib/api-client";
+import { colors, space } from "@/lib/theme";
+
+/** Racine : session, requêtes, et routes protégées (connexion / changement de mot de passe / application). */
+
+function makeQueryClient() {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        staleTime: 30_000,
+        // Pas de nouvel essai sur une erreur de droits ou de saisie ; un seul sur une coupure réseau.
+        retry: (count, err) => (err instanceof ApiError && err.status !== 0 ? false : count < 1),
+      },
+    },
+  });
+}
+
+function Splash() {
+  return (
+    <View style={[styles.screen, { alignItems: "center", justifyContent: "center", gap: space(6) }]}>
+      <Image source={require("../../assets/images/logo-mms.png")} style={{ width: 220, height: 106 }} resizeMode="contain" />
+      <ActivityIndicator color={colors.primary} size="large" />
+    </View>
+  );
+}
+
+function Offline() {
+  const { retry, logout } = useAuth();
+  const [busy, setBusy] = useState(false);
+  return (
+    <View style={[styles.screen, { alignItems: "center", justifyContent: "center", padding: space(6), gap: space(4) }]}>
+      <WifiOff size={40} color={colors.mutedForeground} />
+      <Text style={[styles.title, { textAlign: "center", fontSize: 20 }]}>Serveur injoignable</Text>
+      <Text style={[styles.muted, { textAlign: "center" }]}>Vérifiez votre connexion Internet puis réessayez. Votre session est conservée.</Text>
+      <View style={{ alignSelf: "stretch", gap: space(2) }}>
+        <Button
+          label="Réessayer"
+          loading={busy}
+          onPress={async () => {
+            setBusy(true);
+            await retry();
+            setBusy(false);
+          }}
+        />
+        <Button label="Se déconnecter" variant="ghost" onPress={() => void logout()} />
+      </View>
+    </View>
+  );
+}
+
+function RootNavigator() {
+  const { status, me } = useAuth();
+  if (status === "loading") return <Splash />;
+  if (status === "offline") return <Offline />;
+  const signedIn = status === "signedIn" && !!me;
+  const mustChange = signedIn && me.user.mustChangePassword;
+  return (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+      <Stack.Protected guard={signedIn && !mustChange}>
+        <Stack.Screen name="(app)" />
+      </Stack.Protected>
+      <Stack.Protected guard={mustChange}>
+        <Stack.Screen name="changer-mot-de-passe" />
+      </Stack.Protected>
+      <Stack.Protected guard={!signedIn}>
+        <Stack.Screen name="connexion" />
+      </Stack.Protected>
+    </Stack>
+  );
+}
+
+export default function RootLayout() {
+  const [queryClient] = useState(makeQueryClient);
+  return (
+    <SafeAreaProvider>
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <StatusBar style="dark" />
+          <RootNavigator />
+        </AuthProvider>
+      </QueryClientProvider>
+    </SafeAreaProvider>
+  );
+}
