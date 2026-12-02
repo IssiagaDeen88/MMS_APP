@@ -1,9 +1,9 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { WifiOff } from "lucide-react-native";
-import { useState } from "react";
-import { ActivityIndicator, Image, Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import { ActivityIndicator, AppState, Image, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Button, styles } from "@/components/ui";
 import { AuthProvider, useAuth } from "@/features/auth/auth-context";
@@ -22,6 +22,14 @@ function makeQueryClient() {
       },
     },
   });
+}
+
+/** Retour dans l'application (depuis l'arrière-plan) : les données affichées sont rafraîchies. */
+function useRefetchOnForeground() {
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => focusManager.setFocused(state === "active"));
+    return () => sub.remove();
+  }, []);
 }
 
 function Splash() {
@@ -67,6 +75,7 @@ function RootNavigator() {
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
       <Stack.Protected guard={signedIn && !mustChange}>
         <Stack.Screen name="(app)" />
+        <Stack.Screen name="notifications" options={{ headerShown: true, title: "Notifications", headerTintColor: colors.primary, headerBackTitle: "Retour" }} />
       </Stack.Protected>
       <Stack.Protected guard={mustChange}>
         <Stack.Screen name="changer-mot-de-passe" />
@@ -80,6 +89,7 @@ function RootNavigator() {
 
 export default function RootLayout() {
   const [queryClient] = useState(makeQueryClient);
+  useRefetchOnForeground();
   return (
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
