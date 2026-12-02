@@ -27,6 +27,8 @@ export interface Settings {
   defaultMaxDiscountPct: number;
   expenseApprovalThreshold: number;
   defaultAlertThreshold: number;
+  cashDifferenceAlert: number;
+  cancellationAlertCount: number;
   updatedAt: string;
 }
 

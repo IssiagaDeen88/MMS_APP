@@ -1,11 +1,13 @@
 import { closeCashSessionSchema, listCashSessionsQuerySchema, openCashSessionSchema, validateCashSessionSchema } from "@micka/shared";
 import { Prisma } from "../../generated/prisma/client.js";
 import { writeAudit, type RequestMeta } from "../../lib/audit.js";
+import { notify } from "../../lib/notifications.js";
 import { HttpError } from "../../lib/http-error.js";
 import { toPage, toSkipTake } from "../../lib/pagination.js";
 import { prisma } from "../../lib/prisma.js";
 import { TX_OPTIONS } from "../../lib/transaction.js";
 import type { AuthContext } from "../../types/express.js";
+import { formatAmount } from "../partners/partners.shared.js";
 import { AUTO_CLOSE_LABEL, autoCloseExpiredSessions, companyTimezone, isCashDayOver, isSessionExpired } from "./cash-auto-close.js";
 
 /**
@@ -333,8 +335,47 @@ export async function closeSession(auth: AuthContext, id: string, rawInput: unkn
       },
       tx,
     );
+    if (hasDifference) {
+      const total = lines.reduce((s, l) => s + l.difference, 0);
+      await notify(tx, {
+        companyId: auth.companyId,
+        type: "cash_to_validate",
+        title: `Clôture à valider : ${session.cashRegister.name}`,
+        body: `Écart constaté de ${formatAmount(total)} (${lines.filter((l) => l.difference !== 0).map((l) => `${l.name} : ${formatAmount(l.difference)}`).join(", ")}).`,
+        link: `/ventes/sessions/${id}`,
+        key: `cash_validate:${id}`,
+        to: { admins: true },
+        excludeUserId: auth.userId,
+      });
+      await alertCashDifference(tx, auth.companyId, id, session.cashRegister.name, lines, auth.userId);
+    }
   }, TX_OPTIONS);
   return getSession(auth, id);
+}
+
+/** Activité inhabituelle : un écart (en plus ou en moins) dépasse le seuil des Paramètres. */
+async function alertCashDifference(
+  tx: Db,
+  companyId: string,
+  sessionId: string,
+  register: string,
+  lines: { name: string; difference: number }[],
+  authorId: string | null,
+) {
+  const { cashDifferenceAlert } = await tx.company.findUniqueOrThrow({ where: { id: companyId }, select: { cashDifferenceAlert: true } });
+  const threshold = Number(cashDifferenceAlert);
+  const big = lines.filter((l) => threshold > 0 && Math.abs(l.difference) > threshold);
+  if (big.length === 0) return;
+  await notify(tx, {
+    companyId,
+    type: "unusual_cash_difference",
+    title: `Écart de caisse important : ${register}`,
+    body: `${big.map((l) => `${l.name} : ${formatAmount(l.difference)}`).join(", ")} (seuil : ${formatAmount(threshold)}).`,
+    link: `/ventes/sessions/${sessionId}`,
+    key: `cash_big:${sessionId}`,
+    to: { admins: true },
+    excludeUserId: authorId,
+  });
 }
 
 /** Montants constatés par mode : contrôle (tous les modes, aucun inconnu) puis enregistrement avec l'écart. */
@@ -411,6 +452,7 @@ export async function countSession(auth: AuthContext, id: string, rawInput: unkn
       },
       tx,
     );
+    await alertCashDifference(tx, auth.companyId, id, session.cashRegister.name, lines, auth.userId);
   }, TX_OPTIONS);
   return getSession(auth, id);
 }

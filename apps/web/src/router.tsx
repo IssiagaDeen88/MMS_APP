@@ -33,6 +33,7 @@ const finance = () => import("@/features/finance/module");
 const dashboard = () => import("@/features/dashboard/module");
 const reports = () => import("@/features/reports/module");
 const audit = () => import("@/features/audit/module");
+const notifications = () => import("@/features/notifications/module");
 
 /** Rubriques déjà développées : elles ont leurs propres routes ci-dessous. */
 const DEVELOPED = new Set(["/tableau-de-bord", "/utilisateurs", "/parametres", "/produits", "/clients", "/fournisseurs", "/ventes", "/achats", "/services", "/finances", "/rapports", "/journal"]);
@@ -189,6 +190,7 @@ export const router = createBrowserRouter([
               </RequireModule>
             ),
           })),
+          { path: "/notifications", element: lazyPage(notifications, (m) => m.NotificationsPage) },
           { path: "/mon-compte/mot-de-passe", element: <AccountPasswordPage /> },
           { path: "/accueil", element: <Navigate to="/" replace /> },
           { path: "*", element: <NotFoundPage /> },

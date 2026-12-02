@@ -38,6 +38,8 @@ const companySelect = {
   defaultMaxDiscountPct: true,
   expenseApprovalThreshold: true,
   defaultAlertThreshold: true,
+  cashDifferenceAlert: true,
+  cancellationAlertCount: true,
   updatedAt: true,
 } satisfies Prisma.CompanySelect;
 
@@ -51,6 +53,7 @@ function toSettings(company: CompanyRow) {
     defaultMaxDiscountPct: Number(company.defaultMaxDiscountPct),
     expenseApprovalThreshold: Number(company.expenseApprovalThreshold),
     defaultAlertThreshold: Number(company.defaultAlertThreshold),
+    cashDifferenceAlert: Number(company.cashDifferenceAlert),
   };
 }
 export type Settings = ReturnType<typeof toSettings>;
@@ -73,7 +76,7 @@ export async function updateSettings(auth: AuthContext, rawInput: unknown, meta:
     const data: Prisma.CompanyUpdateInput = {};
     for (const key of changed) {
       const value = input[key] ?? null;
-      (data as Record<string, unknown>)[key] = key === "expenseApprovalThreshold" ? BigInt(value as number) : value;
+      (data as Record<string, unknown>)[key] = key === "expenseApprovalThreshold" || key === "cashDifferenceAlert" ? BigInt(value as number) : value;
     }
     await tx.company.update({ where: { id: auth.companyId }, data });
     await writeAudit(

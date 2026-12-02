@@ -7,6 +7,7 @@ import {
 } from "@micka/shared";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { writeAudit, type RequestMeta } from "../../lib/audit.js";
+import { notify } from "../../lib/notifications.js";
 import { toCsv } from "../../lib/csv.js";
 import { HttpError } from "../../lib/http-error.js";
 import { nextDocumentNumber } from "../../lib/numbering.js";
@@ -276,6 +277,15 @@ export async function placePurchaseOrder(auth: AuthContext, id: string, meta: Re
       { companyId: auth.companyId, userId: auth.userId, action: "purchase_order.order", entityType: "PurchaseOrder", entityId: id, after: { numero: order.number, fournisseur: order.supplier.name, total: Number(order.total) }, meta },
       tx,
     );
+    await notify(tx, {
+      companyId: auth.companyId,
+      type: "purchase_order",
+      title: `Commande ${order.number} passée à ${order.supplier.name}`,
+      body: "Marchandise attendue : préparez la réception.",
+      link: `/achats/commandes/${id}`,
+      to: { permission: "purchases.receive" },
+      excludeUserId: auth.userId,
+    });
   }, TX);
   return getPurchaseOrder(auth, id);
 }

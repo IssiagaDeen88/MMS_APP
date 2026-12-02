@@ -1,5 +1,6 @@
 import type { Prisma, StockMovementType } from "../generated/prisma/client.js";
 import { HttpError } from "./http-error.js";
+import { notify } from "./notifications.js";
 
 /**
  * Registre du stock (section 4.3) : TOUTE variation passe par recordStockMovement.
@@ -52,7 +53,7 @@ export async function recordStockMovement(tx: Tx, input: StockMovementInput): Pr
 
   const product = await tx.product.findFirst({
     where: { id: input.productId, companyId: input.companyId },
-    select: { name: true, trackStock: true, unit: { select: { allowsDecimal: true, symbol: true } } },
+    select: { name: true, trackStock: true, alertThreshold: true, unit: { select: { allowsDecimal: true, symbol: true } } },
   });
   if (!product) throw new HttpError(404, "PRODUCT_NOT_FOUND", "Produit introuvable.");
   if (!product.trackStock) {
@@ -124,6 +125,34 @@ export async function recordStockMovement(tx: Tx, input: StockMovementInput): Pr
     },
     select: { id: true },
   });
+
+  // Notification quand une sortie fait passer le produit à zéro (rupture) ou sous son seuil d'alerte.
+  if (qtyMilli < 0) {
+    const thresholdMilli = toMilli(product.alertThreshold);
+    const unit = product.unit?.symbol ? ` ${product.unit.symbol}` : "";
+    const link = `/produits/${input.productId}`;
+    if (beforeMilli > 0 && afterMilli <= 0) {
+      await notify(tx, {
+        companyId: input.companyId,
+        type: "stock_out",
+        title: `Rupture : ${product.name}`,
+        body: "Le stock est épuisé. Pensez à réapprovisionner.",
+        link,
+        key: `stock_out:${input.productId}`,
+        to: { permission: "purchases.create" },
+      });
+    } else if (thresholdMilli > 0 && beforeMilli > thresholdMilli && afterMilli <= thresholdMilli) {
+      await notify(tx, {
+        companyId: input.companyId,
+        type: "stock_low",
+        title: `Stock faible : ${product.name}`,
+        body: `Il reste ${fromMilli(afterMilli)}${unit} (seuil d'alerte : ${fromMilli(thresholdMilli)}${unit}).`,
+        link,
+        key: `stock_low:${input.productId}`,
+        to: { permission: "purchases.create" },
+      });
+    }
+  }
 
   return { movementId: movement.id, balanceAfter: fromMilli(afterMilli), averageCost, unitCost };
 }

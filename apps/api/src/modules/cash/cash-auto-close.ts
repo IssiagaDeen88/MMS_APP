@@ -1,6 +1,7 @@
 import type { Prisma } from "../../generated/prisma/client.js";
 import { writeAudit } from "../../lib/audit.js";
 import { logger } from "../../lib/logger.js";
+import { notify } from "../../lib/notifications.js";
 import { prisma } from "../../lib/prisma.js";
 import { fromWallTime, wallTime } from "../../lib/timezone.js";
 import { TX_OPTIONS } from "../../lib/transaction.js";
@@ -105,6 +106,15 @@ async function closeOne(id: string, companyId: string, cutoff: Date): Promise<bo
       },
       tx,
     );
+    await notify(tx, {
+      companyId,
+      type: "cash_to_count",
+      title: `Caisse à compter : ${session.cashRegister.name}`,
+      body: `Session de ${session.openedBy.fullName} clôturée automatiquement à ${AUTO_CLOSE_LABEL} : comptez le tiroir et validez.`,
+      link: `/ventes/sessions/${id}`,
+      key: `cash_count:${id}`,
+      to: { admins: true },
+    });
     return true;
   }, TX_OPTIONS);
 }

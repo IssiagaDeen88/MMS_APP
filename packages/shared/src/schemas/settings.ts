@@ -58,6 +58,13 @@ export const updateSettingsSchema = z
       .number({ error: "Le seuil d'alerte doit être un nombre." })
       .min(0, { error: "Le seuil d'alerte ne peut pas être négatif." })
       .max(1_000_000_000, { error: "Seuil d'alerte trop élevé." }),
+    // Notifications « activité inhabituelle » (0 = désactivée)
+    cashDifferenceAlert: amountGnfSchema,
+    cancellationAlertCount: z.coerce
+      .number({ error: "Le nombre d'annulations doit être un nombre." })
+      .int({ error: "Le nombre d'annulations doit être un nombre entier." })
+      .min(0, { error: "Le nombre d'annulations ne peut pas être négatif." })
+      .max(1000, { error: "Nombre d'annulations trop élevé." }),
   })
   .partial()
   .refine((data) => Object.keys(data).length > 0, { error: "Aucune modification envoyée." });

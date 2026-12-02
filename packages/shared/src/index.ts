@@ -20,3 +20,4 @@ export * from "./schemas/dashboard.js";
 export * from "./schemas/finance.js";
 export * from "./schemas/reports.js";
 export * from "./schemas/audit.js";
+export * from "./schemas/notifications.js";

@@ -10,6 +10,8 @@ import {
 } from "@micka/shared";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { writeAudit, type RequestMeta } from "../../lib/audit.js";
+import { notify } from "../../lib/notifications.js";
+import { formatAmount } from "../partners/partners.shared.js";
 import { assertCashAvailable } from "../../lib/cash-out.js";
 import { toCsv } from "../../lib/csv.js";
 import { HttpError } from "../../lib/http-error.js";
@@ -148,6 +150,17 @@ export async function createExpense(auth: AuthContext, rawInput: unknown, meta: 
       },
       tx,
     );
+    if (needsApproval) {
+      await notify(tx, {
+        companyId: auth.companyId,
+        type: "expense_pending",
+        title: `Dépense à valider : ${formatAmount(input.amount)}`,
+        body: `${number} · ${category.name} · ${input.description}`,
+        link: `/finances/depenses?voir=${expense.id}`,
+        to: { permission: "finance.expense_validate" },
+        excludeUserId: auth.userId,
+      });
+    }
     return expense.id;
   }, TX_OPTIONS);
   return getExpense(auth, id);

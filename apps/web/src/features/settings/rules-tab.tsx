@@ -14,8 +14,10 @@ interface RulesForm {
   defaultMaxDiscountPct: string;
   expenseApprovalThreshold: string;
   defaultAlertThreshold: string;
+  cashDifferenceAlert: string;
+  cancellationAlertCount: string;
 }
-const FIELDS = ["allowNegativeStock", "defaultMaxDiscountPct", "expenseApprovalThreshold", "defaultAlertThreshold"] as const;
+const FIELDS = ["allowNegativeStock", "defaultMaxDiscountPct", "expenseApprovalThreshold", "defaultAlertThreshold", "cashDifferenceAlert", "cancellationAlertCount"] as const;
 const toNumber = (v: string) => Number(v.replace(/\s/g, "").replace(",", "."));
 
 export function RulesTab({ settings, editable }: { settings: Settings; editable: boolean }) {
@@ -27,6 +29,8 @@ export function RulesTab({ settings, editable }: { settings: Settings; editable:
       defaultMaxDiscountPct: String(settings.defaultMaxDiscountPct),
       expenseApprovalThreshold: formatGnf(settings.expenseApprovalThreshold, { withCurrency: false }),
       defaultAlertThreshold: String(settings.defaultAlertThreshold),
+      cashDifferenceAlert: formatGnf(settings.cashDifferenceAlert, { withCurrency: false }),
+      cancellationAlertCount: String(settings.cancellationAlertCount),
     },
   });
   const { errors, isDirty, isSubmitting } = form.formState;
@@ -39,12 +43,19 @@ export function RulesTab({ settings, editable }: { settings: Settings; editable:
       form.setError("expenseApprovalThreshold", { message: "Montant invalide : saisissez un nombre entier de francs guinéens." });
       return;
     }
+    const cashAlert = parseGnf(values.cashDifferenceAlert);
+    if (cashAlert === null) {
+      form.setError("cashDifferenceAlert", { message: "Montant invalide : saisissez un nombre entier de francs guinéens." });
+      return;
+    }
     try {
       await update.mutateAsync({
         allowNegativeStock: values.allowNegativeStock,
         defaultMaxDiscountPct: toNumber(values.defaultMaxDiscountPct),
         expenseApprovalThreshold: amount,
         defaultAlertThreshold: toNumber(values.defaultAlertThreshold),
+        cashDifferenceAlert: cashAlert,
+        cancellationAlertCount: toNumber(values.cancellationAlertCount),
       });
       toast.success("Règles enregistrées.");
     } catch (err) {
@@ -116,6 +127,27 @@ export function RulesTab({ settings, editable }: { settings: Settings; editable:
               }
             >
               <Input id="expenseApprovalThreshold" inputMode="numeric" {...form.register("expenseApprovalThreshold")} />
+            </Field>
+          </div>
+        </Section>
+
+        <Section title="Activité inhabituelle" description="Les administrateurs reçoivent une notification au-delà de ces seuils. 0 = notification désactivée.">
+          <div className="grid gap-5 sm:grid-cols-2">
+            <Field
+              id="cashDifferenceAlert"
+              label="Écart de caisse important (GNF)"
+              error={errors.cashDifferenceAlert?.message}
+              hint="Écart d'un mode de paiement à la clôture, en plus ou en moins, au-delà duquel les administrateurs sont prévenus."
+            >
+              <Input id="cashDifferenceAlert" inputMode="numeric" {...form.register("cashDifferenceAlert")} />
+            </Field>
+            <Field
+              id="cancellationAlertCount"
+              label="Annulations répétées (par jour)"
+              error={errors.cancellationAlertCount?.message}
+              hint="Nombre de ventes annulées par un même employé dans la journée à partir duquel les administrateurs sont prévenus."
+            >
+              <Input id="cancellationAlertCount" inputMode="numeric" {...form.register("cancellationAlertCount")} />
             </Field>
           </div>
         </Section>

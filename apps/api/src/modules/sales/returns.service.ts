@@ -4,6 +4,7 @@ import { writeAudit, type RequestMeta } from "../../lib/audit.js";
 import { recordBalanceEntry } from "../../lib/balances.js";
 import { assertCashAvailable } from "../../lib/cash-out.js";
 import { HttpError } from "../../lib/http-error.js";
+import { notify } from "../../lib/notifications.js";
 import { nextDocumentNumber } from "../../lib/numbering.js";
 import { prisma } from "../../lib/prisma.js";
 import { recordStockMovement } from "../../lib/stock.js";
@@ -119,7 +120,29 @@ export async function cancelSale(auth: AuthContext, id: string, rawInput: unknow
       },
       tx,
     );
+    await alertRepeatedCancellations(tx, auth, now);
   }, TX);
+}
+
+/** Activité inhabituelle : un même employé annule plusieurs ventes dans la journée (seuil des Paramètres). */
+async function alertRepeatedCancellations(tx: Prisma.TransactionClient, auth: AuthContext, now: Date) {
+  const { cancellationAlertCount } = await tx.company.findUniqueOrThrow({ where: { id: auth.companyId }, select: { cancellationAlertCount: true } });
+  if (cancellationAlertCount <= 0) return;
+  // Journée de l'entreprise (Conakry = UTC).
+  const day = now.toISOString().slice(0, 10);
+  const count = await tx.sale.count({ where: { companyId: auth.companyId, cancelledById: auth.userId, cancelledAt: { gte: new Date(`${day}T00:00:00Z`) } } });
+  if (count < cancellationAlertCount) return;
+  const user = await tx.user.findUniqueOrThrow({ where: { id: auth.userId }, select: { fullName: true } });
+  await notify(tx, {
+    companyId: auth.companyId,
+    type: "unusual_cancellations",
+    title: `Annulations répétées : ${user.fullName}`,
+    body: `${count} ventes annulées aujourd'hui (seuil : ${cancellationAlertCount}).`,
+    link: `/journal?utilisateur=${auth.userId}&action=sale.cancel&du=${day}&au=${day}`,
+    key: `cancels:${auth.userId}:${day}`,
+    to: { admins: true },
+    excludeUserId: auth.userId,
+  });
 }
 
 // ---------------------------------------------------------------------------

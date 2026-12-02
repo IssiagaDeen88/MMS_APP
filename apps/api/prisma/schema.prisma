@@ -46,6 +46,10 @@ model Company {
   expenseApprovalThreshold BigInt   @default(0)
   /// Seuil d'alerte de stock proposé par défaut pour les nouveaux produits.
   defaultAlertThreshold    Decimal  @default(0) @db.Decimal(14, 3)
+  /// Notification « activité inhabituelle » : écart de caisse (en plus ou en moins) au-delà de ce montant.
+  cashDifferenceAlert      BigInt   @default(50000)
+  /// Notification « activité inhabituelle » : nombre d'annulations de ventes par un même employé dans la journée.
+  cancellationAlertCount   Int      @default(3)
   createdAt                DateTime @default(now())
   updatedAt                DateTime @updatedAt
 
@@ -1367,12 +1371,17 @@ model ExpenseAttachment {
 //  TRANSVERSE : NOTIFICATIONS, AUDIT, SYNCHRONISATION
 // =============================================================================
 
+/// Notification envoyée à un utilisateur (section 4.10). Créée dans la transaction de l'opération.
 model Notification {
   id        String    @id @default(uuid(7)) @db.Uuid
   userId    String    @db.Uuid
   type      String
   title     String
   body      String?
+  /// Page de l'application à ouvrir (ex. /services/prestations/…).
+  link      String?
+  /// Anti-doublon : pas de nouvelle notification de même clé tant que la précédente n'est pas lue.
+  key       String?
   data      Json?
   readAt    DateTime?
   createdAt DateTime  @default(now())
@@ -1380,6 +1389,8 @@ model Notification {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, readAt])
+  @@index([userId, createdAt])
+  @@index([key])
   @@map("notifications")
 }
 

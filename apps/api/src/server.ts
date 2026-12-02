@@ -2,6 +2,7 @@ import { createApp } from "./app.js";
 import { env } from "./config/env.js";
 import { logger } from "./lib/logger.js";
 import { prisma } from "./lib/prisma.js";
+import { purgeOldNotifications } from "./lib/notifications.js";
 import { startCashAutoCloseJob } from "./modules/cash/cash-auto-close.js";
 
 const server = createApp().listen(env.PORT, () => {
@@ -11,12 +12,22 @@ const server = createApp().listen(env.PORT, () => {
 /** Clôture automatique des caisses à 23 h 55 (rattrapage au démarrage, puis chaque minute). */
 const stopCashAutoClose = startCashAutoCloseJob();
 
+/** Nettoyage des notifications lues depuis plus de 90 jours : au démarrage, puis une fois par jour. */
+const purge = () =>
+  purgeOldNotifications()
+    .then((n) => n > 0 && logger.info(`Notifications : ${n} ancienne(s) notification(s) lue(s) supprimée(s).`))
+    .catch((err) => logger.error({ err }, "Nettoyage des notifications impossible"));
+void purge();
+const purgeTimer = setInterval(() => void purge(), 24 * 3600_000);
+purgeTimer.unref();
+
 /** Arrêt propre : on termine les requêtes en cours puis on ferme la connexion à la base. */
 let stopping = false;
 function shutdown(signal: string) {
   if (stopping) return;
   stopping = true;
   stopCashAutoClose();
+  clearInterval(purgeTimer);
   logger.info(`${signal} reçu : arrêt de l'API…`);
 
   const forceExit = setTimeout(() => {

@@ -1,5 +1,5 @@
 import { Dialog as DialogPrimitive } from "radix-ui";
-import { Bell, ChevronDown, Clock, KeyRound, LogOut, Menu, Search, X } from "lucide-react";
+import { ChevronDown, Clock, KeyRound, LogOut, Menu, Search, X } from "lucide-react";
 import { useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import {
 import { COMPANY_ICON, visibleNavItems } from "@/config/navigation";
 import { useAuth, useMe } from "@/features/auth/auth-context";
 import { INACTIVITY_TIMEOUT_MS, useInactivityLogout } from "@/features/auth/use-inactivity-logout";
+import { NotificationBell } from "@/features/notifications/notification-bell";
 import { DEFAULT_LOGO } from "@/lib/brand";
 import { cn, initials } from "@/lib/utils";
 
@@ -192,9 +193,7 @@ export function AppLayout() {
           </div>
 
           <div className="ml-auto flex items-center gap-2">
-            <Button variant="ghost" size="icon" disabled aria-label="Notifications (bientôt disponible)">
-              <Bell className="size-5" />
-            </Button>
+            <NotificationBell />
             <div className="mx-1 h-8 w-px bg-border" />
             <UserMenu />
           </div>

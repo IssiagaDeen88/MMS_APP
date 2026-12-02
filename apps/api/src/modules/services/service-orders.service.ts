@@ -11,6 +11,7 @@ import {
 } from "@micka/shared";
 import type { Prisma, ServiceOrderStatus } from "../../generated/prisma/client.js";
 import { writeAudit, type RequestMeta } from "../../lib/audit.js";
+import { notify } from "../../lib/notifications.js";
 import { recordBalanceEntry } from "../../lib/balances.js";
 import { assertCashAvailable } from "../../lib/cash-out.js";
 import { HttpError } from "../../lib/http-error.js";
@@ -129,6 +130,16 @@ export async function createServiceOrder(auth: AuthContext, rawInput: unknown, m
       },
       tx,
     );
+    // Attribuée : l'employé est prévenu ; sinon, ceux qui peuvent l'attribuer.
+    await notify(tx, {
+      companyId: auth.companyId,
+      type: "service_order",
+      title: `Nouvelle prestation ${number} : ${service.name}`,
+      body: assignee ? `Elle vous est attribuée${customer ? ` (client : ${customer.name})` : ""}.` : `À attribuer à un employé${customer ? ` (client : ${customer.name})` : ""}.`,
+      link: `/services/prestations/${order.id}`,
+      to: assignee ? { userIds: [assignee.id] } : { permission: "services.assign" },
+      excludeUserId: auth.userId,
+    });
     return order.id;
   }, TX);
   return getServiceOrder(auth, id);
@@ -195,6 +206,17 @@ export async function assignServiceOrder(auth: AuthContext, id: string, rawInput
       },
       tx,
     );
+    if (assignee) {
+      await notify(tx, {
+        companyId: auth.companyId,
+        type: "service_assigned",
+        title: `Prestation ${order.number} attribuée`,
+        body: `${order.service.name} : elle vous est maintenant attribuée.`,
+        link: `/services/prestations/${id}`,
+        to: { userIds: [assignee.id] },
+        excludeUserId: auth.userId,
+      });
+    }
   }, TX);
   return getServiceOrder(auth, id);
 }
@@ -334,6 +356,15 @@ export async function recordServicePayment(auth: AuthContext, id: string, rawInp
       },
       tx,
     );
+    await notify(tx, {
+      companyId: auth.companyId,
+      type: "payment",
+      title: `Paiement de la prestation ${order.number} : ${formatAmount(input.amount)}`,
+      body: `${order.service.name}${order.customer ? ` · ${order.customer.name}` : ""} · reçu ${receiptNumber} (${method.name}). Reste à payer : ${formatAmount(due - input.amount)}.`,
+      link: `/services/prestations/${id}`,
+      to: { permission: "finance.view" },
+      excludeUserId: auth.userId,
+    });
     return payment.id;
   }, TX);
   return getReceipt(auth, paymentId);

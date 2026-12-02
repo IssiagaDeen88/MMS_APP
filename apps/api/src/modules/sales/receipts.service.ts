@@ -1,5 +1,6 @@
 import { customerPaymentSchema } from "@micka/shared";
 import { writeAudit, type RequestMeta } from "../../lib/audit.js";
+import { notify } from "../../lib/notifications.js";
 import { recordBalanceEntry } from "../../lib/balances.js";
 import { HttpError } from "../../lib/http-error.js";
 import { nextDocumentNumber } from "../../lib/numbering.js";
@@ -138,6 +139,15 @@ export async function recordCustomerPayment(auth: AuthContext, customerId: strin
       },
       tx,
     );
+    await notify(tx, {
+      companyId: auth.companyId,
+      type: "payment",
+      title: `Règlement de ${customer.name} : ${formatAmount(input.amount)}`,
+      body: `Reçu ${receiptNumber} (${method.name}). Reste dû : ${formatAmount(balance - input.amount)}.`,
+      link: `/clients/${customerId}`,
+      to: { permission: "finance.view" },
+      excludeUserId: auth.userId,
+    });
     return firstId!;
   }, TX);
   return getReceipt(auth, firstPaymentId);

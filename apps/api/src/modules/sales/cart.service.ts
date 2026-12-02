@@ -1,6 +1,7 @@
 import {
   addCartItemSchema,
   discountApprovalSchema,
+  formatGnf,
   posProductSearchSchema,
   updateCartItemSchema,
   updateCartSchema,
@@ -9,6 +10,7 @@ import {
 import type { Prisma } from "../../generated/prisma/client.js";
 import { writeAudit, type RequestMeta } from "../../lib/audit.js";
 import { HttpError } from "../../lib/http-error.js";
+import { notify } from "../../lib/notifications.js";
 import { verifyPassword } from "../../lib/password.js";
 import { prisma } from "../../lib/prisma.js";
 import { TX_OPTIONS } from "../../lib/transaction.js";
@@ -438,6 +440,17 @@ export async function approveDiscount(auth: AuthContext, id: string, rawInput: u
       },
       tx,
     );
+    const seller = await tx.user.findUniqueOrThrow({ where: { id: auth.userId }, select: { fullName: true } });
+    const pct = (v: number) => `${v.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} %`;
+    await notify(tx, {
+      companyId: auth.companyId,
+      type: "unusual_discount",
+      title: `Remise au-delà du plafond : ${pct(dto.discount.pct)}`,
+      body: `Autorisée par ${manager.fullName} pour ${seller.fullName} (plafond : ${pct(dto.discount.maxPct)}, remise : ${formatGnf(dto.totals.discountTotal)}).`,
+      link: `/journal?action=sale.discount_approval`,
+      to: { admins: true },
+      excludeUserId: manager.id,
+    });
   });
 }
 
