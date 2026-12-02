@@ -1,5 +1,5 @@
 import { Dialog as DialogPrimitive } from "radix-ui";
-import { ChevronDown, Clock, KeyRound, LogOut, Menu, Search, X } from "lucide-react";
+import { ChevronDown, Clock, KeyRound, LogOut, Menu, X } from "lucide-react";
 import { useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { COMPANY_ICON, visibleNavItems } from "@/config/navigation";
 import { useAuth, useMe } from "@/features/auth/auth-context";
 import { INACTIVITY_TIMEOUT_MS, useInactivityLogout } from "@/features/auth/use-inactivity-logout";
 import { NotificationBell } from "@/features/notifications/notification-bell";
+import { GlobalSearch } from "@/features/search/global-search";
 import { DEFAULT_LOGO } from "@/lib/brand";
 import { cn, initials } from "@/lib/utils";
 
@@ -181,16 +182,7 @@ export function AppLayout() {
             <Menu className="size-5" />
           </Button>
 
-          {/* Recherche : sera branchée avec les modules */}
-          <div className="relative hidden max-w-md flex-1 md:block">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              type="search"
-              disabled
-              placeholder="Rechercher une fonctionnalité, un produit… (bientôt)"
-              className="h-10 w-full rounded-lg border bg-muted/60 pr-3 pl-9 text-sm placeholder:text-muted-foreground disabled:cursor-not-allowed"
-            />
-          </div>
+          <GlobalSearch />
 
           <div className="ml-auto flex items-center gap-2">
             <NotificationBell />

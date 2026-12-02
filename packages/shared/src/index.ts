@@ -21,3 +21,4 @@ export * from "./schemas/finance.js";
 export * from "./schemas/reports.js";
 export * from "./schemas/audit.js";
 export * from "./schemas/notifications.js";
+export * from "./schemas/search.js";
