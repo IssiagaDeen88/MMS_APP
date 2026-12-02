@@ -10,6 +10,7 @@ import { salesByPeriodReport, salesByProductReport, salesJournalReport, salesPay
 import { cashClosingsReport, incomeExpenseReport, paymentMethodsReport } from "./finance-reports.js";
 import { purchaseReceiptsReport, purchasesBySupplierReport } from "./purchase-reports.js";
 import { serviceJournalReport, servicesByServiceReport } from "./service-reports.js";
+import { employeePerformanceReport, payablesReport, receivablesReport } from "./tiers-reports.js";
 import { inventoriesReport, stockAlertsReport, stockMovementsReport, stockValuationReport } from "./stock-reports.js";
 
 /**
@@ -37,6 +38,9 @@ const BUILDERS: Record<ReportKey, (auth: AuthContext, query: unknown) => Promise
   "finances-recettes-depenses": incomeExpenseReport,
   "finances-modes": paymentMethodsReport,
   "finances-clotures": cashClosingsReport,
+  "tiers-creances": receivablesReport,
+  "tiers-dettes": payablesReport,
+  "employes-performances": employeePerformanceReport,
 };
 
 export interface ReportFile {

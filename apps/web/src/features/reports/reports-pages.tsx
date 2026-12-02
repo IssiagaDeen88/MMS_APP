@@ -1,6 +1,8 @@
 import {
   CASH_CLOSING_FILTERS,
   INVENTORY_REPORT_VIEWS,
+  PAYABLES_FILTERS,
+  RECEIVABLES_FILTERS,
   REPORT_GROUPS,
   REPORT_KEYS,
   REPORTS,
@@ -31,6 +33,8 @@ import {
   ClipboardCheck,
   ClipboardList,
   Coins,
+  HandCoins,
+  Landmark,
   FileSpreadsheet,
   FileText,
   Loader2,
@@ -40,6 +44,7 @@ import {
   ReceiptText,
   ShoppingBag,
   Truck,
+  UserCheck,
   Wallet,
   Warehouse,
   Wrench,
@@ -80,6 +85,9 @@ const ICONS: Record<ReportKey, LucideIcon> = {
   "finances-recettes-depenses": Calculator,
   "finances-modes": Coins,
   "finances-clotures": Banknote,
+  "tiers-creances": HandCoins,
+  "tiers-dettes": Landmark,
+  "employes-performances": UserCheck,
 };
 
 /** Lignes affichées dans l'aperçu ; le fichier téléchargé contient tout. */
@@ -242,6 +250,9 @@ const FILTERS: Record<ReportKey, { period?: boolean; selects?: SelectFilter[]; c
   "finances-recettes-depenses": { period: true },
   "finances-modes": { period: true },
   "finances-clotures": { period: true, selects: [{ key: "etat", label: "Clôtures", options: CASH_CLOSING_FILTERS, fallback: "toutes" }] },
+  "tiers-creances": { selects: [{ key: "etat", label: "Clients", options: RECEIVABLES_FILTERS, fallback: "toutes" }] },
+  "tiers-dettes": { selects: [{ key: "etat", label: "Fournisseurs", options: PAYABLES_FILTERS, fallback: "toutes" }] },
+  "employes-performances": { period: true },
 };
 
 /** Filtres envoyés à l'API, déduits de la liste ci-dessus. */

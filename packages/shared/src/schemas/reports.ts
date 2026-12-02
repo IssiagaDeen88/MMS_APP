@@ -7,7 +7,7 @@ import { STOCK_MOVEMENT_TYPES } from "./stock.js";
  * puis l'envoie tel quel pour l'aperçu (JSON) ou le met en page en PDF (A4) ou en Excel (.xlsx).
  */
 
-export const REPORT_GROUPS = { ventes: "Ventes", achats: "Achats", stock: "Stock", prestations: "Prestations", finances: "Finances" } as const;
+export const REPORT_GROUPS = { ventes: "Ventes", achats: "Achats", stock: "Stock", prestations: "Prestations", finances: "Finances", tiers: "Créances, dettes et employés" } as const;
 export type ReportGroup = keyof typeof REPORT_GROUPS;
 
 export const REPORTS = {
@@ -100,6 +100,24 @@ export const REPORTS = {
     title: "Clôtures de caisse",
     description: "Chaque clôture de la période : caisse, caissier, et pour chaque mode le montant attendu, le montant constaté et l'écart.",
     file: "clotures-de-caisse",
+  },
+  "tiers-creances": {
+    group: "tiers",
+    title: "Créances clients",
+    description: "Clients qui nous doivent de l'argent : créance, plafond, ancienneté des factures impayées (0-30, 31-60, 61-90, plus de 90 jours).",
+    file: "creances-clients",
+  },
+  "tiers-dettes": {
+    group: "tiers",
+    title: "Dettes fournisseurs",
+    description: "Fournisseurs à payer : dette, factures non soldées, montant échu et à échoir, plus ancienne échéance.",
+    file: "dettes-fournisseurs",
+  },
+  "employes-performances": {
+    group: "tiers",
+    title: "Performances des employés",
+    description: "Par employé : ventes, chiffre d'affaires, remises accordées, annulations, prestations livrées et écarts de caisse.",
+    file: "performances-employes",
   },
 } as const satisfies Record<string, { group: ReportGroup; title: string; description: string; file: string }>;
 export type ReportKey = keyof typeof REPORTS;
@@ -228,6 +246,22 @@ export const cashClosingsReportSchema = z
     etat: z.enum(Object.keys(CASH_CLOSING_FILTERS) as [keyof typeof CASH_CLOSING_FILTERS, ...(keyof typeof CASH_CLOSING_FILTERS)[]]).default("toutes"),
   })
   .refine(...periodOrder);
+
+export const RECEIVABLES_FILTERS = {
+  toutes: "Tous les clients débiteurs",
+  plafond_depasse: "Plafond de crédit dépassé",
+  plus_90j: "Avec une facture impayée de plus de 90 jours",
+} as const;
+export const receivablesReportSchema = z.object({
+  etat: z.enum(Object.keys(RECEIVABLES_FILTERS) as [keyof typeof RECEIVABLES_FILTERS, ...(keyof typeof RECEIVABLES_FILTERS)[]]).default("toutes"),
+});
+
+export const PAYABLES_FILTERS = { toutes: "Tous les fournisseurs à payer", en_retard: "Avec une facture échue" } as const;
+export const payablesReportSchema = z.object({
+  etat: z.enum(Object.keys(PAYABLES_FILTERS) as [keyof typeof PAYABLES_FILTERS, ...(keyof typeof PAYABLES_FILTERS)[]]).default("toutes"),
+});
+
+export const employeePerformanceReportSchema = z.object(periodShape).refine(...periodOrder);
 
 // ---------------------------------------------------------------------------
 // Contenu d'un rapport (réponse JSON, base du PDF et de l'Excel)
