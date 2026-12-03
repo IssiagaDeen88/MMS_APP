@@ -1,4 +1,4 @@
-import type { ModuleKey } from "@micka/shared";
+import type { PermissionCode } from "@micka/shared";
 import { Tabs } from "expo-router/tabs";
 import { House, Package, ShoppingCart, UserRound, Users, type LucideIcon } from "lucide-react-native";
 import { useAuth } from "@/features/auth/auth-context";
@@ -9,16 +9,16 @@ import { colors } from "@/lib/theme";
  * Onglets de l'application, affichés selon les droits de l'utilisateur (comme le menu du Web).
  * Le serveur vérifie de toute façon chaque droit : masquer un onglet n'est qu'un confort.
  */
-const TABS: { name: string; title: string; icon: LucideIcon; modules?: ModuleKey[] }[] = [
+const TABS: { name: string; title: string; icon: LucideIcon; anyOf?: PermissionCode[] }[] = [
   { name: "index", title: "Accueil", icon: House },
-  { name: "vendre", title: "Vendre", icon: ShoppingCart, modules: ["sales", "services"] },
-  { name: "produits", title: "Produits", icon: Package, modules: ["products", "stock"] },
-  { name: "clients", title: "Clients", icon: Users, modules: ["customers"] },
+  { name: "ventes", title: "Ventes", icon: ShoppingCart, anyOf: ["sales.view", "sales.create"] },
+  { name: "produits", title: "Produits", icon: Package, anyOf: ["products.view"] },
+  { name: "clients", title: "Clients", icon: Users, anyOf: ["customers.view"] },
   { name: "compte", title: "Compte", icon: UserRound },
 ];
 
 export default function AppTabs() {
-  const { hasModule } = useAuth();
+  const { hasPermission } = useAuth();
   const unread = useUnreadCount().data?.unread ?? 0;
   return (
     <Tabs
@@ -30,13 +30,13 @@ export default function AppTabs() {
         tabBarLabelStyle: { fontSize: 12, fontWeight: "600" },
       }}
     >
-      {TABS.map(({ name, title, icon: Icon, modules }) => (
+      {TABS.map(({ name, title, icon: Icon, anyOf }) => (
         <Tabs.Screen
           key={name}
           name={name}
           options={{
             title,
-            href: !modules || modules.some(hasModule) ? undefined : null,
+            href: !anyOf || anyOf.some(hasPermission) ? undefined : null,
             tabBarIcon: ({ color, size }) => <Icon color={color} size={size} />,
             // Notifications non lues : pastille sur l'accueil (la cloche est en haut de l'accueil).
             ...(name === "index" && unread > 0 && { tabBarBadge: unread > 99 ? "99+" : unread }),

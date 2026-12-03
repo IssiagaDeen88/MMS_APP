@@ -1,0 +1,105 @@
+import { formatGnf } from "@micka/shared";
+import { Stack, useLocalSearchParams } from "expo-router";
+import { ActivityIndicator, Image, Text, View } from "react-native";
+import { InfoRow, SectionTitle } from "@/components/lists";
+import { Card, ErrorBanner, Screen, styles } from "@/components/ui";
+import { useAuth } from "@/features/auth/auth-context";
+import { productImageUri, useMovements, useProduct } from "@/features/data";
+import { ApiError } from "@/lib/api-client";
+import { formatDateTime } from "@/lib/format";
+import { colors, radius, space } from "@/lib/theme";
+import { StockBadge } from "@/features/stock-badge";
+
+/** Fiche produit : prix, stock, marge (selon les droits) et derniers mouvements de stock. */
+
+const qty = (q: number) => q.toLocaleString("fr-FR", { maximumFractionDigits: 3 });
+
+export default function ProductScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { hasPermission } = useAuth();
+  const product = useProduct(id);
+  const movements = useMovements(id, hasPermission("stock.view"));
+  const p = product.data;
+  const unit = p?.unit?.symbol ? ` ${p.unit.symbol}` : "";
+
+  return (
+    <Screen edges={[]}>
+      <Stack.Screen options={{ title: p?.name ?? "Produit" }} />
+      {product.isError ? (
+        <ErrorBanner message={product.error instanceof ApiError ? product.error.message : "Produit introuvable."} />
+      ) : !p ? (
+        <ActivityIndicator color={colors.primary} size="large" style={{ marginTop: space(10) }} />
+      ) : (
+        <>
+          {p.imageUrl && <Image source={{ uri: productImageUri(p.imageUrl)! }} style={{ width: "100%", height: 200, borderRadius: radius.md, backgroundColor: colors.muted }} resizeMode="contain" />}
+          <View style={{ gap: space(1.5) }}>
+            <Text style={[styles.title, { fontSize: 22 }]}>{p.name}</Text>
+            <StockBadge p={p} />
+          </View>
+
+          <Card>
+            <InfoRow label="Prix de vente" value={formatGnf(p.salePrice)} strong />
+            <InfoRow label="Référence" value={p.reference} />
+            {p.barcode && <InfoRow label="Code-barres" value={p.barcode} />}
+            {p.category && <InfoRow label="Catégorie" value={p.category.name} />}
+            {p.unit && <InfoRow label="Unité" value={p.unit.name} />}
+          </Card>
+
+          {p.trackStock && (
+            <Card>
+              <SectionTitle>Stock</SectionTitle>
+              <InfoRow label="Quantité" value={`${qty(p.stock.quantity)}${unit}`} strong danger={p.stockStatus !== "ok"} />
+              <InfoRow label="Seuil d'alerte" value={`${qty(p.alertThreshold)}${unit}`} />
+              {hasPermission("stock.view") && <InfoRow label="Valeur (coût moyen)" value={formatGnf(p.stock.value)} />}
+            </Card>
+          )}
+
+          {hasPermission("products.update") && (
+            <Card>
+              <SectionTitle>Prix et marge</SectionTitle>
+              <InfoRow label="Prix d'achat" value={formatGnf(p.purchasePrice)} />
+              <InfoRow label="Coût moyen" value={formatGnf(p.stock.averageCost)} />
+              <InfoRow label="Marge" value={`${formatGnf(p.margin.amount)}${p.margin.rate !== null ? ` (${p.margin.rate.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %)` : ""}`} danger={p.margin.amount < 0} />
+            </Card>
+          )}
+
+          {p.description ? (
+            <Card>
+              <SectionTitle>Description</SectionTitle>
+              <Text style={[styles.muted, { marginTop: space(1) }]}>{p.description}</Text>
+            </Card>
+          ) : null}
+
+          {hasPermission("stock.view") && p.trackStock && (
+            <Card style={{ gap: space(2) }}>
+              <SectionTitle>Derniers mouvements</SectionTitle>
+              {movements.isLoading ? (
+                <ActivityIndicator color={colors.primary} />
+              ) : !movements.data?.items.length ? (
+                <Text style={styles.muted}>Aucun mouvement.</Text>
+              ) : (
+                movements.data.items.map((m) => (
+                  <View key={m.id} style={{ flexDirection: "row", justifyContent: "space-between", gap: space(3), paddingVertical: space(1.5), borderTopWidth: 1, borderTopColor: colors.border }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 14, color: colors.foreground }}>{m.typeLabel}</Text>
+                      <Text style={styles.hint}>
+                        {formatDateTime(m.createdAt)} · {m.createdBy.fullName}
+                      </Text>
+                    </View>
+                    <View style={{ alignItems: "flex-end" }}>
+                      <Text style={{ fontSize: 14, fontWeight: "700", color: m.quantity < 0 ? colors.destructive : colors.success }}>
+                        {m.quantity > 0 ? "+" : ""}
+                        {qty(m.quantity)}
+                      </Text>
+                      <Text style={styles.hint}>reste {qty(m.balanceAfter)}</Text>
+                    </View>
+                  </View>
+                ))
+              )}
+            </Card>
+          )}
+        </>
+      )}
+    </Screen>
+  );
+}

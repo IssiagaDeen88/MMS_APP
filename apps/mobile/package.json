@@ -6,6 +6,7 @@
     "@micka/shared": "workspace:*",
     "@tanstack/react-query": "^5.108.4",
     "expo": "~58.1.1",
+    "expo-camera": "~58.0.14",
     "expo-constants": "~58.0.16",
     "expo-linking": "~58.0.17",
     "expo-router": "~58.0.34",
