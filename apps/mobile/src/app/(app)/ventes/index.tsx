@@ -5,14 +5,14 @@ import { useState } from "react";
 import { FlatList, RefreshControl, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Badge, Chips, ListRow, ListState, SearchBar } from "@/components/lists";
-import { Card, Title, styles } from "@/components/ui";
+import { Button, Card, Title, styles } from "@/components/ui";
 import { useAuth } from "@/features/auth/auth-context";
 import { useSales } from "@/features/data";
 import { formatDateTime } from "@/lib/format";
 import { colors, space } from "@/lib/theme";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 
-/** Ventes : historique (n° de facture, client), filtres de paiement. La caisse mobile arrive à l'étape 4. */
+/** Ventes : accès à la caisse, historique (n° de facture, client), filtres de paiement. */
 export default function SalesScreen() {
   const router = useRouter();
   const { hasPermission } = useAuth();
@@ -34,10 +34,7 @@ export default function SalesScreen() {
         ListHeaderComponent={
           <View style={{ gap: space(3) }}>
             <Title>Ventes</Title>
-            <Card style={{ flexDirection: "row", alignItems: "center", gap: space(3), padding: space(3), backgroundColor: colors.secondary, borderColor: colors.secondary }}>
-              <ShoppingCart size={20} color={colors.primary} />
-              <Text style={{ flex: 1, color: colors.secondaryForeground }}>La caisse mobile (panier, scan, encaissement) arrive à la prochaine étape.</Text>
-            </Card>
+            {hasPermission("sales.create") && <Button label="Caisse : nouvelle vente" icon={ShoppingCart} onPress={() => router.push("/ventes/caisse")} />}
             {canView && (
               <>
                 <SearchBar value={q} onChange={setQ} placeholder="N° de facture ou client" />
