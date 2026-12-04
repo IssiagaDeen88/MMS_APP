@@ -229,7 +229,7 @@ function CartView({ cart, sessionLabel, refreshing, onRefresh }: { cart: Cart; s
           close();
         }}
       />
-      <CustomerPickerSheet visible={sheet.kind === "customer"} onClose={close} onPick={async (customerId) => void (await m.update.mutateAsync({ cartId: cart.id, customerId }))} />
+      <CustomerPickerSheet visible={sheet.kind === "customer"} onClose={close} onPick={async (c) => void (await m.update.mutateAsync({ cartId: cart.id, customerId: c?.id ?? null }))} />
       <LineSheet
         line={sheetLine}
         onClose={close}

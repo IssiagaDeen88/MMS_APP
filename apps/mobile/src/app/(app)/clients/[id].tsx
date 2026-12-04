@@ -1,16 +1,18 @@
 import { formatGnf } from "@micka/shared";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { Phone } from "lucide-react-native";
+import { Banknote, Phone } from "lucide-react-native";
+import { useState } from "react";
 import { ActivityIndicator, Linking, Text, View } from "react-native";
 import { InfoRow, ListRow, SectionTitle } from "@/components/lists";
 import { Button, Card, ErrorBanner, Screen, styles } from "@/components/ui";
 import { useAuth } from "@/features/auth/auth-context";
-import { useBalanceEntries, useCustomer, useSales } from "@/features/data";
+import { useBalanceEntries, useCustomer, useCustomerPayment, useSales } from "@/features/data";
+import { PaymentSheet } from "@/features/sales/payment-sheet";
 import { ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 import { colors, space } from "@/lib/theme";
 
-/** Fiche client : coordonnées, créance et plafond, mouvements du solde, dernières ventes. */
+/** Fiche client : coordonnées, créance et plafond, règlement de la créance, mouvements du solde, dernières ventes. */
 export default function CustomerScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -20,6 +22,8 @@ export default function CustomerScreen() {
   const sales = useSales({ customerId: id }, hasPermission("sales.view"));
   const c = customer.data;
   const recent = sales.data?.pages[0]?.items.slice(0, 5) ?? [];
+  const pay = useCustomerPayment();
+  const [paying, setPaying] = useState(false);
 
   return (
     <Screen edges={[]}>
@@ -37,7 +41,22 @@ export default function CustomerScreen() {
             <InfoRow label="Plafond de crédit" value={c.creditLimit ? formatGnf(c.creditLimit) : "Pas de crédit"} />
             {c.creditLimit > 0 && <InfoRow label="Crédit disponible" value={formatGnf(c.availableCredit)} />}
             {c.overLimit && <Text style={{ color: colors.destructive, fontSize: 13, marginTop: space(1) }}>Ce client a dépassé son plafond de crédit.</Text>}
+            {c.balance > 0 && !c.archivedAt && hasPermission("cash.collect") && (
+              <View style={{ marginTop: space(3) }}>
+                <Button label="Encaisser un règlement" icon={Banknote} onPress={() => setPaying(true)} />
+              </View>
+            )}
           </Card>
+
+          <PaymentSheet
+            visible={paying}
+            title="Règlement du client"
+            subtitle={`${c.name} doit ${formatGnf(c.balance)}`}
+            due={c.balance}
+            amountHint="Tout ou partie de la dette : les factures les plus anciennes sont réglées en premier."
+            onClose={() => setPaying(false)}
+            onSubmit={(body) => pay.mutateAsync({ customerId: c.id, ...body })}
+          />
 
           {(c.phone || c.email || c.address || c.notes) && (
             <Card style={{ gap: space(2) }}>

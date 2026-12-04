@@ -9,7 +9,7 @@ import { Chips, InfoRow } from "@/components/lists";
 import { Segmented } from "@/components/sheet";
 import { Button, Card, ErrorBanner, Field, styles } from "@/components/ui";
 import { useAuth } from "@/features/auth/auth-context";
-import { useCartMutations, useCurrentCart, useCurrentSessionInfo, type Cart, type SessionMethod } from "@/features/sales/api";
+import { tenderSuggestions, useCartMutations, useCurrentCart, useCurrentSessionInfo, type Cart, type SessionMethod } from "@/features/sales/api";
 import { ApiError } from "@/lib/api-client";
 import { colors, radius, space } from "@/lib/theme";
 
@@ -30,14 +30,6 @@ interface Row {
 }
 
 type Mode = "cash" | "credit";
-
-/** Billets proposés pour le montant remis (au-dessus du montant à payer). */
-function tenderSuggestions(amount: number): number[] {
-  const steps = [5000, 10000, 20000, 50000, 100000];
-  const values = new Set<number>([amount]);
-  for (const step of steps) values.add(Math.ceil(amount / step) * step);
-  return [...values].filter((v) => v >= amount).sort((a, b) => a - b).slice(0, 4);
-}
 
 export default function CheckoutScreen() {
   const info = useCurrentSessionInfo();

@@ -6,7 +6,7 @@ import { GnfField } from "@/components/gnf-field";
 import { Badge, ListRow, ListState, SearchBar } from "@/components/lists";
 import { Segmented, Sheet } from "@/components/sheet";
 import { Button, ErrorBanner, Field, styles } from "@/components/ui";
-import { productImageUri, useCustomers } from "@/features/data";
+import { productImageUri, useCustomers, type Customer } from "@/features/data";
 import { ApiError } from "@/lib/api-client";
 import { colors, radius, space } from "@/lib/theme";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
@@ -95,18 +95,19 @@ export function ProductPickerSheet({ visible, initialQuery, onClose, onPick }: {
 // Choix du client
 // ---------------------------------------------------------------------------
 
-export function CustomerPickerSheet({ visible, onClose, onPick }: { visible: boolean; onClose: () => void; onPick: (customerId: string | null) => Promise<void> }) {
+/** Choix d'un client (null : client comptoir / aucun client). Droit « Consulter les clients ». */
+export function CustomerPickerSheet({ visible, title = "Client de la vente", noneLabel = "Client comptoir", noneHint = "Vente sans client identifié (pas de crédit)", onClose, onPick }: { visible: boolean; title?: string; noneLabel?: string; noneHint?: string; onClose: () => void; onPick: (customer: Customer | null) => Promise<void> | void }) {
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const list = useCustomers(useDebouncedValue(text, 250), "");
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
 
-  async function pick(id: string | null) {
+  async function pick(customer: Customer | null) {
     setError(null);
     setPending(true);
     try {
-      await onPick(id);
+      await onPick(customer);
       onClose();
     } catch (err) {
       setError(errorText(err, "Choix du client impossible."));
@@ -116,7 +117,7 @@ export function CustomerPickerSheet({ visible, onClose, onPick }: { visible: boo
   }
 
   return (
-    <Sheet visible={visible} title="Client de la vente" onClose={onClose} scroll={false} full>
+    <Sheet visible={visible} title={title} onClose={onClose} scroll={false} full>
       <SearchBar value={text} onChange={setText} placeholder="Nom ou téléphone" />
       <ErrorBanner message={error} />
       <FlatList
@@ -126,7 +127,7 @@ export function CustomerPickerSheet({ visible, onClose, onPick }: { visible: boo
         contentContainerStyle={{ gap: space(2), paddingBottom: space(4) }}
         ListHeaderComponent={
           <View style={{ marginBottom: space(2) }}>
-            <ListRow title="Client comptoir" subtitle="Vente sans client identifié (pas de crédit)" leading={<UserRound size={22} color={colors.mutedForeground} />} onPress={pending ? undefined : () => void pick(null)} />
+            <ListRow title={noneLabel} subtitle={noneHint} leading={<UserRound size={22} color={colors.mutedForeground} />} onPress={pending ? undefined : () => void pick(null)} />
           </View>
         }
         renderItem={({ item: c }) => (
@@ -135,7 +136,7 @@ export function CustomerPickerSheet({ visible, onClose, onPick }: { visible: boo
             subtitle={c.phone}
             rightHint={c.creditLimit > 0 ? `Crédit dispo. ${formatGnf(c.availableCredit)}` : undefined}
             badge={c.balance > 0 ? <Badge label={`Doit ${formatGnf(c.balance)}`} tone={c.overLimit ? "danger" : "warning"} /> : undefined}
-            onPress={pending ? undefined : () => void pick(c.id)}
+            onPress={pending ? undefined : () => void pick(c)}
           />
         )}
         ListEmptyComponent={<ListState loading={list.isLoading} error={list.error} icon={Users} empty={text ? `Aucun client pour « ${text} ».` : "Aucun client."} />}

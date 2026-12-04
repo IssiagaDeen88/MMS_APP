@@ -188,5 +188,13 @@ export function useCartMutations() {
   };
 }
 
+/** Billets proposés pour le montant remis en espèces (au-dessus du montant à payer). */
+export function tenderSuggestions(amount: number): number[] {
+  const steps = [5000, 10000, 20000, 50000, 100000];
+  const values = new Set<number>([amount]);
+  for (const step of steps) values.add(Math.ceil(amount / step) * step);
+  return [...values].filter((v) => v >= amount).sort((a, b) => a - b).slice(0, 4);
+}
+
 /** Quantité affichée : « 2 », « 1,5 ». */
 export const formatQty = (q: number) => String(Math.round(q * 1000) / 1000).replace(".", ",");

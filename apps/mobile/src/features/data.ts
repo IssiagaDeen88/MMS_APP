@@ -1,4 +1,5 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { Receipt } from "@/features/sales/payment-sheet";
 import { api } from "@/lib/api-client";
 
 /**
@@ -119,6 +120,18 @@ export const useCustomers = (q: string, balance: "" | "due" | "over_limit") =>
   useList<Customer, { summary: { totalDue: number; dueCount: number } }>(["partners", "customer", "list"], "/customers", { q: q.trim() || undefined, balance: balance || undefined, status: "active" });
 
 export const useCustomer = (id: string) => useQuery({ queryKey: ["partners", "customer", "detail", id], queryFn: ({ signal }) => api.request<Customer>(`/customers/${id}`, { signal }) });
+
+/** Règlement d'une créance (reçu REC-…, factures les plus anciennes d'abord). Droit « Enregistrer un encaissement ». */
+export function useCustomerPayment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ customerId, ...body }: { customerId: string; amount: number; paymentMethodId: string; tendered?: number; reference: string | null }) =>
+      api.request<Receipt>(`/customers/${customerId}/payments`, { method: "POST", body }),
+    onSuccess: () => {
+      for (const queryKey of [["partners"], ["sales"], ["cash"], ["dashboard"], ["services"]]) void qc.invalidateQueries({ queryKey });
+    },
+  });
+}
 
 export const useBalanceEntries = (id: string) =>
   useQuery({ queryKey: ["partners", "customer", "entries", id], queryFn: ({ signal }) => api.request<Page<BalanceEntry>>(`/customers/${id}/balance-entries?pageSize=15`, { signal }) });

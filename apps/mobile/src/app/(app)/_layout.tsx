@@ -1,6 +1,6 @@
 import type { PermissionCode } from "@micka/shared";
 import { Tabs } from "expo-router/tabs";
-import { House, Package, ShoppingCart, UserRound, Users, type LucideIcon } from "lucide-react-native";
+import { House, Package, ShoppingCart, UserRound, Users, Wrench, type LucideIcon } from "lucide-react-native";
 import { useAuth } from "@/features/auth/auth-context";
 import { useUnreadCount } from "@/features/notifications/api";
 import { colors } from "@/lib/theme";
@@ -14,6 +14,7 @@ const TABS: { name: string; title: string; icon: LucideIcon; anyOf?: PermissionC
   { name: "ventes", title: "Ventes", icon: ShoppingCart, anyOf: ["sales.view", "sales.create"] },
   { name: "produits", title: "Produits", icon: Package, anyOf: ["products.view"] },
   { name: "clients", title: "Clients", icon: Users, anyOf: ["customers.view"] },
+  { name: "prestations", title: "Services", icon: Wrench, anyOf: ["services.view"] },
   { name: "compte", title: "Compte", icon: UserRound },
 ];
 
