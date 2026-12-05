@@ -49,3 +49,16 @@ export interface NotificationItem {
   read: boolean;
   createdAt: string;
 }
+
+/** Appareil mobile qui reçoit les notifications push (jeton Expo). */
+export const pushDeviceSchema = z.object({
+  token: z
+    .string()
+    .trim()
+    .max(200)
+    .regex(/^Expo(nent)?PushToken\[[^\]]+\]$/, { error: "Jeton de notification invalide." }),
+  platform: z.enum(["android", "ios"]),
+});
+export type PushDeviceInput = z.infer<typeof pushDeviceSchema>;
+
+export const pushDeviceRemoveSchema = pushDeviceSchema.pick({ token: true });

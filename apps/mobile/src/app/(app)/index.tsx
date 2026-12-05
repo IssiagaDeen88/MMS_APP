@@ -19,17 +19,19 @@ import {
   type LucideIcon,
 } from "lucide-react-native";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { Text } from "@/components/text";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Card, ErrorBanner, styles } from "@/components/ui";
 import { useAuth, useMe } from "@/features/auth/auth-context";
-import { useDashboard, type AlertKey, type Dashboard } from "@/features/dashboard/api";
+import { useDashboard, useMyActivity, type AlertKey, type Dashboard } from "@/features/dashboard/api";
+import { MyActivity } from "@/features/dashboard/my-activity";
 import { useUnreadCount } from "@/features/notifications/api";
 import { ApiError } from "@/lib/api-client";
 import { compactGnf } from "@/lib/format";
 import { colors, radius, space } from "@/lib/theme";
 
-/** Accueil : tableau de bord selon les droits (mêmes chiffres que le Web), alertes, cloche des notifications. */
+/** Accueil : mon activité, tableau de bord selon les droits (mêmes chiffres que le Web), alertes, cloche des notifications. */
 
 const PERIODS: DashboardPeriod[] = ["jour", "7j", "30j", "mois"];
 
@@ -50,7 +52,9 @@ function Header() {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: space(3) }}>
       <View style={{ flex: 1, gap: space(0.5) }}>
-        <Text style={styles.title}>Bonjour {me.user.fullName.split(" ")[0]}</Text>
+        <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+          Bonjour {me.user.fullName.split(" ")[0]}
+        </Text>
         <Text style={styles.muted} numberOfLines={1}>
           {me.company.name}
           {me.branch ? ` · ${me.branch.name}` : ""}
@@ -115,7 +119,7 @@ function Evolution({ chart }: { chart: Dashboard["chart"] }) {
           </View>
         ))}
       </View>
-      <View style={{ flexDirection: "row", gap: space(4) }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: space(4), rowGap: space(1) }}>
         {chart.revenue && <Legend color={colors.primary} label="Chiffre d'affaires" />}
         {chart.expenses && <Legend color={colors.destructive} label="Dépenses" />}
       </View>
@@ -139,7 +143,9 @@ function Line({ label, value, hint, danger }: { label: string; value: string; hi
         <Text style={{ fontSize: 15, color: colors.foreground }}>{label}</Text>
         {hint ? <Text style={styles.hint}>{hint}</Text> : null}
       </View>
-      <Text style={{ fontSize: 15, fontWeight: "600", color: danger ? colors.destructive : colors.foreground }}>{value}</Text>
+      <Text style={{ fontSize: 15, fontWeight: "600", maxWidth: "55%", textAlign: "right", color: danger ? colors.destructive : colors.foreground }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+        {value}
+      </Text>
     </View>
   );
 }
@@ -228,12 +234,13 @@ export default function HomeScreen() {
   const [periode, setPeriode] = useState<DashboardPeriod>("jour");
   const dashboard = useDashboard(periode, canSee);
   const unread = useUnreadCount();
+  const mine = useMyActivity(false);
   const onPeriod = periode === "jour" ? "aujourd'hui" : `sur ${DASHBOARD_PERIOD_LABELS[periode].toLowerCase()}`;
   const [refreshing, setRefreshing] = useState(false);
 
   async function refresh() {
     setRefreshing(true);
-    await Promise.all([canSee ? dashboard.refetch() : null, unread.refetch()]);
+    await Promise.all([canSee ? dashboard.refetch() : null, unread.refetch(), mine.isFetched ? mine.refetch() : null]);
     setRefreshing(false);
   }
 
@@ -241,6 +248,7 @@ export default function HomeScreen() {
     <SafeAreaView edges={["top"]} style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} colors={[colors.primary]} />}>
         <Header />
+        <MyActivity />
         {!canSee ? (
           <Card>
             <Text style={styles.muted}>Bienvenue. Utilisez les onglets ci-dessous pour travailler. Le tableau de bord demande la permission « Consulter le tableau de bord ».</Text>

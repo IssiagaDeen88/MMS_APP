@@ -2,7 +2,8 @@ import { URGENT_NOTIFICATION_TYPES, type NotificationItem } from "@micka/shared"
 import { Stack } from "expo-router";
 import { Bell, CheckCheck } from "lucide-react-native";
 import { useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, View } from "react-native";
+import { Text } from "@/components/text";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ErrorBanner, styles } from "@/components/ui";
 import { useMarkRead, useNotificationList } from "@/features/notifications/api";

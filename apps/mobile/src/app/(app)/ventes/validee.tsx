@@ -1,7 +1,8 @@
 import { formatGnf } from "@micka/shared";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { CircleCheck, ReceiptText, ShoppingCart } from "lucide-react-native";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Text } from "@/components/text";
 import { InfoRow } from "@/components/lists";
 import { Button, Card, Screen, styles } from "@/components/ui";
 import { useAuth } from "@/features/auth/auth-context";
@@ -36,7 +37,9 @@ export default function SaleDoneScreen() {
       {change > 0 && (
         <View style={{ backgroundColor: colors.primary, borderRadius: 12, padding: space(4), gap: space(1) }}>
           <Text style={{ color: colors.primaryForeground, opacity: 0.85 }}>Monnaie à rendre</Text>
-          <Text style={{ color: colors.primaryForeground, fontSize: 30, fontWeight: "700" }}>{formatGnf(change)}</Text>
+          <Text style={{ color: colors.primaryForeground, fontSize: 30, fontWeight: "700" }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+            {formatGnf(change)}
+          </Text>
         </View>
       )}
 

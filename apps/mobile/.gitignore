@@ -39,3 +39,7 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Clé privée du compte de service Firebase (notifications push) : à téléverser sur EAS, JAMAIS dans Git.
+*firebase-adminsdk*.json
+service-account*.json

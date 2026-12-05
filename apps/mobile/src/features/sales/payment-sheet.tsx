@@ -1,6 +1,7 @@
 import { formatGnf } from "@micka/shared";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Text, View } from "react-native";
+import { ActivityIndicator, Alert, View } from "react-native";
+import { Text } from "@/components/text";
 import { GnfField } from "@/components/gnf-field";
 import { Chips, InfoRow } from "@/components/lists";
 import { Sheet } from "@/components/sheet";

@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react-native";
 import { forwardRef, type ReactNode } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputInstance, type TextInputProps, type ViewStyle } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, type TextInputInstance, type TextInputProps, type ViewStyle } from "react-native";
+import { Text, TextInput } from "@/components/text";
 import { SafeAreaView, type Edge } from "react-native-safe-area-context";
 import { colors, radius, space } from "@/lib/theme";
 
@@ -17,6 +18,15 @@ export function Screen({ children, scroll = true, edges = ["top"], style }: { ch
         <View style={[styles.content, { flex: 1 }, style]}>{children}</View>
       )}
     </SafeAreaView>
+  );
+}
+
+/** Titre d'une fiche (nom d'un produit, d'un client…) : rétrécit si le nom est long, 2 lignes au plus. */
+export function DetailTitle({ children }: { children: ReactNode }) {
+  return (
+    <Text style={[styles.title, { fontSize: 22 }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.75}>
+      {children}
+    </Text>
   );
 }
 
@@ -68,7 +78,9 @@ export function Button({
       ]}
     >
       {loading ? <ActivityIndicator color={fg} /> : Icon ? <Icon size={18} color={fg} /> : null}
-      <Text style={[styles.buttonText, { color: fg }]}>{label}</Text>
+      <Text style={[styles.buttonText, { color: fg }]} numberOfLines={2}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -118,8 +130,8 @@ export const styles = StyleSheet.create({
   title: { fontSize: 24, fontWeight: "700", color: colors.foreground },
   muted: { fontSize: 14, color: colors.mutedForeground },
   card: { backgroundColor: colors.card, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: space(4) },
-  button: { minHeight: 48, borderRadius: radius.sm, paddingHorizontal: space(4), flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space(2) },
-  buttonText: { fontSize: 16, fontWeight: "600" },
+  button: { minHeight: 48, borderRadius: radius.sm, paddingHorizontal: space(3), paddingVertical: space(2), flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space(2) },
+  buttonText: { fontSize: 16, fontWeight: "600", flexShrink: 1, textAlign: "center" },
   label: { fontSize: 14, fontWeight: "600", color: colors.foreground },
   input: { minHeight: 48, borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, backgroundColor: colors.card, paddingHorizontal: space(3), fontSize: 16, color: colors.foreground },
   error: { fontSize: 13, color: colors.destructive },

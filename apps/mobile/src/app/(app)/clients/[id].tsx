@@ -2,9 +2,10 @@ import { formatGnf } from "@micka/shared";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { Banknote, Phone } from "lucide-react-native";
 import { useState } from "react";
-import { ActivityIndicator, Linking, Text, View } from "react-native";
+import { ActivityIndicator, Linking, View } from "react-native";
+import { Text } from "@/components/text";
 import { InfoRow, ListRow, SectionTitle } from "@/components/lists";
-import { Button, Card, ErrorBanner, Screen, styles } from "@/components/ui";
+import { Button, Card, DetailTitle, ErrorBanner, Screen, styles } from "@/components/ui";
 import { useAuth } from "@/features/auth/auth-context";
 import { useBalanceEntries, useCustomer, useCustomerPayment, useSales } from "@/features/data";
 import { PaymentSheet } from "@/features/sales/payment-sheet";
@@ -34,7 +35,7 @@ export default function CustomerScreen() {
         <ActivityIndicator color={colors.primary} size="large" style={{ marginTop: space(10) }} />
       ) : (
         <>
-          <Text style={[styles.title, { fontSize: 22 }]}>{c.name}</Text>
+          <DetailTitle>{c.name}</DetailTitle>
 
           <Card>
             <InfoRow label="Doit" value={formatGnf(c.balance)} strong danger={c.overLimit} />

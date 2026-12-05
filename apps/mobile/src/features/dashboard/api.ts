@@ -28,3 +28,18 @@ export const useDashboard = (periode: DashboardPeriod, enabled: boolean) =>
     refetchInterval: 120_000,
     enabled,
   });
+
+/** Réponse de GET /api/dashboard/mine : mes chiffres pour aujourd'hui, ce mois et cette année. */
+export type MyPeriod = "jour" | "mois" | "annee";
+export interface MyActivityFigures {
+  revenue: { total: number; sales: number; salesCount: number; services: number; servicesCount: number };
+  expenses: { total: number; count: number; pending: number; pendingCount: number };
+}
+
+export const useMyActivity = (enabled: boolean) =>
+  useQuery({
+    queryKey: ["dashboard", "mine"],
+    queryFn: ({ signal }) => api.request<Record<MyPeriod, MyActivityFigures>>("/dashboard/mine", { signal }),
+    refetchInterval: 120_000,
+    enabled,
+  });

@@ -1,23 +1,63 @@
+import { formatGnf } from "@micka/shared";
 import Constants from "expo-constants";
+import { useRouter } from "expo-router";
 import { KeyRound, LogOut } from "lucide-react-native";
 import { useState } from "react";
-import { Alert, Text, View } from "react-native";
+import { Alert, View } from "react-native";
+import { Text } from "@/components/text";
 import { Button, Card, Screen, Title, styles } from "@/components/ui";
 import { useAuth, useMe } from "@/features/auth/auth-context";
 import { ChangePasswordForm } from "@/features/auth/change-password-form";
+import { useSales } from "@/features/data";
+import { useServiceOrders } from "@/features/services/api";
 import { api } from "@/lib/api-client";
 import { colors, space } from "@/lib/theme";
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space(3), paddingVertical: space(1.5) }}>
-      <Text style={styles.muted}>{label}</Text>
-      <Text style={{ fontSize: 14, color: colors.foreground, flexShrink: 1, textAlign: "right" }}>{value}</Text>
+      <Text style={[styles.muted, { flexShrink: 1 }]}>{label}</Text>
+      <Text style={{ fontSize: 14, color: colors.foreground, flexShrink: 1, maxWidth: "65%", textAlign: "right" }}>{value}</Text>
     </View>
   );
 }
 
-/** Mon compte : identité, rôles, mot de passe, déconnexion. */
+/** Date du jour (Conakry = UTC), au format attendu par l'API. */
+const today = () => new Date().toISOString().slice(0, 10);
+
+/** Historique personnel : mes ventes du jour et mes prestations en cours (selon les droits). */
+function MyDay() {
+  const me = useMe();
+  const router = useRouter();
+  const { hasPermission } = useAuth();
+  const canSales = hasPermission("sales.view");
+  const canServices = hasPermission("services.view");
+  const day = today();
+  const sales = useSales({ sellerId: me.user.id, from: day, to: day }, canSales);
+  const orders = useServiceOrders({ q: "", state: "open", mine: true }, canServices);
+  if (!canSales && !canServices) return null;
+  const s = sales.data?.pages[0];
+  const o = orders.data?.pages[0];
+  return (
+    <Card style={{ gap: space(1) }}>
+      <Text style={{ fontSize: 16, fontWeight: "600", color: colors.foreground }}>Mon activité du jour</Text>
+      {canSales && (
+        <>
+          <Row label="Mes ventes" value={s ? String(s.total) : "…"} />
+          <Row label="Montant vendu" value={s ? formatGnf(s.summary.total) : "…"} />
+          <Row label="Encaissé" value={s ? formatGnf(s.summary.paid) : "…"} />
+        </>
+      )}
+      {canServices && <Row label="Mes prestations en cours" value={o ? String(o.total) : "…"} />}
+      <View style={{ gap: space(2), marginTop: space(2) }}>
+        {canSales && <Button label="Voir mes ventes" variant="outline" onPress={() => router.push("/ventes")} />}
+        {canServices && <Button label="Voir mes prestations" variant="outline" onPress={() => router.push("/prestations")} />}
+      </View>
+    </Card>
+  );
+}
+
+/** Mon compte : identité, rôles, activité du jour, mot de passe, déconnexion. */
 export default function AccountScreen() {
   const me = useMe();
   const { logout } = useAuth();
@@ -39,6 +79,8 @@ export default function AccountScreen() {
         {me.branch && <Row label="Agence" value={me.branch.name} />}
         <Row label="Rôle" value={me.roles.map((r) => r.name).join(", ") || "—"} />
       </Card>
+
+      <MyDay />
 
       <Card style={{ gap: space(3) }}>
         {changing ? (

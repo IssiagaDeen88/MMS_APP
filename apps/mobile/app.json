@@ -16,7 +16,9 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.mickamultiservice.app",
+      "googleServicesFile": "./google-services.json"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -29,6 +31,13 @@
         "expo-camera",
         {
           "cameraPermission": "Micka utilise la caméra pour scanner les codes-barres des produits."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#0b7a1f",
+          "defaultChannel": "default"
         }
       ]
     ],

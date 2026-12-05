@@ -2,7 +2,8 @@ import { formatGnf } from "@micka/shared";
 import { Stack, useRouter } from "expo-router";
 import { Plus, Trash2 } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
+import { Text } from "@/components/text";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { GnfField } from "@/components/gnf-field";
 import { Chips, InfoRow } from "@/components/lists";
@@ -162,7 +163,9 @@ function PaymentForm({ cart, methods }: { cart: Cart; methods: SessionMethod[] }
           <Text style={{ color: colors.primaryForeground, opacity: 0.85 }}>
             Total à payer · {customer?.name ?? "Client comptoir"}
           </Text>
-          <Text style={{ color: colors.primaryForeground, fontSize: 30, fontWeight: "700" }}>{formatGnf(total)}</Text>
+          <Text style={{ color: colors.primaryForeground, fontSize: 30, fontWeight: "700" }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+            {formatGnf(total)}
+          </Text>
         </View>
 
         <Segmented

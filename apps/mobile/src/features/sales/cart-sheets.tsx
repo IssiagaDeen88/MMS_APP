@@ -1,7 +1,8 @@
 import { formatGnf, type DiscountInput } from "@micka/shared";
 import { Minus, Package, Plus, Trash2, UserRound, Users } from "lucide-react-native";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, FlatList, Image, Pressable, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, FlatList, Image, Pressable, View } from "react-native";
+import { Text, TextInput } from "@/components/text";
 import { GnfField } from "@/components/gnf-field";
 import { Badge, ListRow, ListState, SearchBar } from "@/components/lists";
 import { Segmented, Sheet } from "@/components/sheet";

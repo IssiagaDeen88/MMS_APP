@@ -2,7 +2,8 @@ import { formatGnf } from "@micka/shared";
 import { useRouter } from "expo-router";
 import { Plus, Wrench } from "lucide-react-native";
 import { useState } from "react";
-import { FlatList, RefreshControl, Text, View } from "react-native";
+import { FlatList, RefreshControl, View } from "react-native";
+import { Text } from "@/components/text";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Badge, Chips, ListRow, ListState, SearchBar } from "@/components/lists";
 import { Button, Card, Title, styles } from "@/components/ui";
@@ -34,7 +35,7 @@ export default function ServiceOrdersScreen() {
             <Title>Prestations</Title>
             {hasPermission("services.create") && <Button label="Nouvelle prestation" icon={Plus} onPress={() => router.push("/prestations/nouvelle")} />}
             {summary && (
-              <Card style={{ flexDirection: "row", justifyContent: "space-around", padding: space(3) }}>
+              <Card style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-around", rowGap: space(3), padding: space(3) }}>
                 <Counter label="En attente" value={summary.pending} />
                 <Counter label="En cours" value={summary.inProgress} />
                 <Counter label="À livrer" value={summary.done} />
@@ -91,9 +92,9 @@ export default function ServiceOrdersScreen() {
 
 function Counter({ label, value, danger }: { label: string; value: number; danger?: boolean }) {
   return (
-    <View style={{ alignItems: "center", gap: 2 }}>
+    <View style={{ alignItems: "center", gap: 2, minWidth: 64, flexGrow: 1 }}>
       <Text style={{ fontSize: 20, fontWeight: "700", color: danger ? colors.destructive : colors.foreground }}>{value}</Text>
-      <Text style={styles.hint}>{label}</Text>
+      <Text style={[styles.hint, { textAlign: "center" }]}>{label}</Text>
     </View>
   );
 }

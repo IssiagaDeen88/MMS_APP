@@ -1,6 +1,7 @@
 import { Eye, EyeOff, LogIn } from "lucide-react-native";
 import { useRef, useState } from "react";
-import { Image, KeyboardAvoidingView, Platform, Pressable, Text, View, type TextInputInstance } from "react-native";
+import { Image, KeyboardAvoidingView, Platform, Pressable, View, type TextInputInstance } from "react-native";
+import { Text } from "@/components/text";
 import { Button, Card, ErrorBanner, Field, Screen, styles } from "@/components/ui";
 import { useAuth } from "@/features/auth/auth-context";
 import { ApiError, api } from "@/lib/api-client";

@@ -156,3 +156,71 @@ describe("Tableau de bord", () => {
     expect((await call(admin).get("/api/dashboard?periode=semaine")).status).toBe(400);
   });
 });
+
+describe("Mon activité (mobile)", () => {
+  it("mes ventes (retours déduits), mes prestations livrées et mes dépenses validées : jour, mois, année ; jamais celles des autres", async () => {
+    const now = new Date();
+    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 10));
+    const yearStart = new Date(Date.UTC(now.getUTCFullYear(), 0, 1, 10));
+    // Selon la date du jour, une date « plus tôt ce mois » ou « plus tôt cette année » n'existe pas toujours.
+    const earlierThisMonth = now.getUTCDate() > 1 ? monthStart : null;
+    const earlierThisYear = now.getUTCMonth() > 0 ? yearStart : null;
+    const lastYear = new Date(Date.UTC(now.getUTCFullYear() - 1, 5, 15));
+
+    const vendeur = await createUser({ username: "vendeur", permissions: ["sales.view", "sales.create", "sales.cancel", "cash.open_close", "cash.collect", "finance.expense_create", "services.view", "services.create"] });
+    const v = await bearerFor(app, "vendeur", "Utilisateur2026");
+    await call(v).post("/api/cash/sessions").send({ cashRegisterId: registerId });
+    await call(admin).post("/api/cash/sessions").send({ cashRegisterId: (await prisma.cashRegister.create({ data: { branchId: (await prisma.branch.findFirstOrThrow()).id, name: "Caisse 2" } })).id });
+
+    // Ventes du vendeur : 2 cocas aujourd'hui (12 000) dont 1 retourné (−6 000) ; d'autres ventes antidatées.
+    const sale = await sell(v, "Coca-Cola 33 cl", 2, [{ method: "Espèces", amount: 12000 }]);
+    expect((await call(v).post(`/api/sales/${sale.id}/returns`).send({ reason: "Cassé", items: [{ saleItemId: sale.items[0].id, quantity: 1, restock: true }], refund: { paymentMethodId: methods["Espèces"] } })).status).toBe(201);
+    const backdate = async (at: Date) => {
+      const s = await sell(v, "Coca-Cola 33 cl", 1, [{ method: "Espèces", amount: 6000 }]);
+      await prisma.sale.update({ where: { id: s.id }, data: { createdAt: at } });
+    };
+    if (earlierThisMonth) await backdate(earlierThisMonth);
+    if (earlierThisYear) await backdate(earlierThisYear);
+    await backdate(lastYear);
+    // Vente annulée : ne compte pas. Vente de l'administrateur : pas la sienne.
+    const cancelled = await sell(v, "Coca-Cola 33 cl", 1, [{ method: "Espèces", amount: 6000 }]);
+    expect((await call(v).post(`/api/sales/${cancelled.id}/cancel`).send({ reason: "Erreur" })).status).toBe(200);
+    await sell(admin, "Coca-Cola 33 cl", 3, [{ method: "Espèces", amount: 18000 }]);
+
+    // Prestation qui lui est attribuée, livrée aujourd'hui : 20 000. Une autre non livrée.
+    const service = (await call(admin).post("/api/services").send({ name: "Saisie de document", price: 20000 })).body;
+    const order = (await call(admin).post("/api/service-orders").send({ serviceId: service.id, assignedToId: vendeur.id })).body;
+    await call(admin).post(`/api/service-orders/${order.id}/payments`).send({ amount: 20000, paymentMethodId: methods["Espèces"] });
+    for (const st of ["IN_PROGRESS", "DONE", "DELIVERED"]) expect((await call(admin).post(`/api/service-orders/${order.id}/status`).send({ status: st })).status).toBe(200);
+    await call(admin).post("/api/service-orders").send({ serviceId: service.id, assignedToId: vendeur.id });
+
+    // Dépenses : 5 000 validée ; 50 000 en attente (au-delà du seuil) ; une rejetée ; une de l'administrateur.
+    await call(admin).post("/api/finance/adjustments").send({ paymentMethodId: methods["Espèces"], type: "opening_balance", direction: "in", amount: 100000, reason: "Départ" });
+    const category = (await call(admin).post("/api/finance/expense-categories").send({ name: "Transport" })).body;
+    const expense = (amount: number, token = v) =>
+      call(token).post("/api/finance/expenses").send({ categoryId: category.id, paymentMethodId: methods["Espèces"], amount, description: "Taxi", expenseDate: TODAY });
+    expect((await expense(5000)).status).toBe(201);
+    await prisma.company.updateMany({ data: { expenseApprovalThreshold: 10000 } });
+    expect((await expense(50000)).body.status).toBe("PENDING_APPROVAL");
+    const rejected = (await expense(30000)).body;
+    await prisma.expense.update({ where: { id: rejected.id }, data: { status: "REJECTED" } });
+    await expense(7000, admin);
+
+    const res = await call(v).get("/api/dashboard/mine");
+    expect(res.status).toBe(200);
+    const day = { revenue: { total: 26000, sales: 6000, salesCount: 1, services: 20000, servicesCount: 1 }, expenses: { total: 5000, count: 1, pending: 50000, pendingCount: 1 } };
+    expect(res.body.jour).toEqual(day);
+    const m = earlierThisMonth ? 1 : 0;
+    const y = m + (earlierThisYear ? 1 : 0);
+    expect(res.body.mois.revenue).toEqual({ ...day.revenue, total: 26000 + m * 6000, sales: 6000 + m * 6000, salesCount: 1 + m });
+    expect(res.body.annee.revenue).toEqual({ ...day.revenue, total: 26000 + y * 6000, sales: 6000 + y * 6000, salesCount: 1 + y });
+    expect(res.body.annee.expenses).toEqual(day.expenses);
+
+    // Un autre employé ne voit que ses propres chiffres (ici, rien).
+    await createUser({ username: "autre" });
+    const other = (await call(await bearerFor(app, "autre", "Utilisateur2026")).get("/api/dashboard/mine")).body;
+    expect(other.annee).toEqual({ revenue: { total: 0, sales: 0, salesCount: 0, services: 0, servicesCount: 0 }, expenses: { total: 0, count: 0, pending: 0, pendingCount: 0 } });
+    expect((await request(app).get("/api/dashboard/mine")).status).toBe(401);
+  });
+});
+

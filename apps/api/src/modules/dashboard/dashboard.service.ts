@@ -302,3 +302,70 @@ export async function getDashboard(auth: AuthContext, rawQuery: unknown) {
   result.alerts = alerts.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
   return result;
 }
+
+// ---------------------------------------------------------------------------
+// Mon activité (application mobile) : chiffres personnels de l'utilisateur connecté
+// ---------------------------------------------------------------------------
+
+export type MyPeriod = "jour" | "mois" | "annee";
+export interface MyActivityFigures {
+  revenue: { total: number; sales: number; salesCount: number; services: number; servicesCount: number };
+  expenses: { total: number; count: number; pending: number; pendingCount: number };
+}
+
+/**
+ * Chiffres de l'utilisateur connecté pour aujourd'hui, le mois civil et l'année civile en cours.
+ * Même règle que le rapport « Performances des employés » :
+ * - ventes : celles dont il est le vendeur (non annulées), retours déduits ;
+ * - prestations : celles qui lui sont attribuées, livrées sur la période (hors celles vendues au comptoir) ;
+ * - dépenses : celles qu'il a enregistrées, validées (les rejetées et annulées ne comptent pas),
+ *   celles en attente de validation étant données à part. Date retenue : date de la dépense.
+ * Aucune permission requise : chacun ne voit que ses propres chiffres.
+ */
+export async function getMyActivity(auth: AuthContext, now = new Date()): Promise<Record<MyPeriod, MyActivityFigures>> {
+  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const year = new Date(Date.UTC(now.getUTCFullYear(), 0, 1));
+  const end = new Date(today.getTime() + DAY);
+  const company = Prisma.sql`${auth.companyId}::uuid`;
+  const me = Prisma.sql`${auth.userId}::uuid`;
+
+  /** Somme et nombre pour chacune des trois périodes (la plus large, l'année, borne la requête). */
+  const per = (column: Prisma.Sql, date: Prisma.Sql) => Prisma.sql`
+    COUNT(*) FILTER (WHERE ${date} >= ${today})::bigint AS "dCount", SUM(${column}) FILTER (WHERE ${date} >= ${today})::bigint AS "dSum",
+    COUNT(*) FILTER (WHERE ${date} >= ${month})::bigint AS "mCount", SUM(${column}) FILTER (WHERE ${date} >= ${month})::bigint AS "mSum",
+    COUNT(*)::bigint AS "yCount", SUM(${column})::bigint AS "ySum"`;
+  type Row = { dCount: bigint; dSum: bigint | null; mCount: bigint; mSum: bigint | null; yCount: bigint; ySum: bigint | null };
+
+  const [[sales], [services], [approved], [pending]] = await Promise.all([
+    prisma.$queryRaw<Row[]>`
+      SELECT ${per(Prisma.sql`s."total" - s."returnedAmount"`, Prisma.sql`s."createdAt"`)} FROM "sales" s
+      WHERE s."companyId" = ${company} AND s."sellerId" = ${me} AND s."status" <> 'CANCELLED'
+        AND s."createdAt" >= ${year} AND s."createdAt" < ${end}`,
+    prisma.$queryRaw<Row[]>`
+      SELECT ${per(Prisma.sql`o."total"`, Prisma.sql`o."deliveredAt"`)} FROM "service_orders" o
+      WHERE o."companyId" = ${company} AND o."assignedToId" = ${me} AND o."status" = 'DELIVERED' AND o."saleItemId" IS NULL
+        AND o."deliveredAt" >= ${year} AND o."deliveredAt" < ${end}`,
+    prisma.$queryRaw<Row[]>`
+      SELECT ${per(Prisma.sql`e."amount"`, Prisma.sql`e."expenseDate"`)} FROM "expenses" e
+      WHERE e."companyId" = ${company} AND e."createdById" = ${me} AND e."status" = 'APPROVED'
+        AND e."expenseDate" >= ${year} AND e."expenseDate" < ${end}`,
+    prisma.$queryRaw<Row[]>`
+      SELECT ${per(Prisma.sql`e."amount"`, Prisma.sql`e."expenseDate"`)} FROM "expenses" e
+      WHERE e."companyId" = ${company} AND e."createdById" = ${me} AND e."status" = 'PENDING_APPROVAL'
+        AND e."expenseDate" >= ${year} AND e."expenseDate" < ${end}`,
+  ]);
+
+  const pick = (r: Row | undefined, p: "d" | "m" | "y") => ({ sum: n(r?.[`${p}Sum`]), count: n(r?.[`${p}Count`]) });
+  const figures = (p: "d" | "m" | "y"): MyActivityFigures => {
+    const s = pick(sales, p);
+    const o = pick(services, p);
+    const a = pick(approved, p);
+    const w = pick(pending, p);
+    return {
+      revenue: { total: s.sum + o.sum, sales: s.sum, salesCount: s.count, services: o.sum, servicesCount: o.count },
+      expenses: { total: a.sum, count: a.count, pending: w.sum, pendingCount: w.count },
+    };
+  };
+  return { jour: figures("d"), mois: figures("m"), annee: figures("y") };
+}

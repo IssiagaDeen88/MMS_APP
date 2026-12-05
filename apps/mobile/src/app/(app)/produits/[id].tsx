@@ -1,8 +1,9 @@
 import { formatGnf } from "@micka/shared";
 import { Stack, useLocalSearchParams } from "expo-router";
-import { ActivityIndicator, Image, Text, View } from "react-native";
+import { ActivityIndicator, Image, View } from "react-native";
+import { Text } from "@/components/text";
 import { InfoRow, SectionTitle } from "@/components/lists";
-import { Card, ErrorBanner, Screen, styles } from "@/components/ui";
+import { Card, DetailTitle, ErrorBanner, Screen, styles } from "@/components/ui";
 import { useAuth } from "@/features/auth/auth-context";
 import { productImageUri, useMovements, useProduct } from "@/features/data";
 import { ApiError } from "@/lib/api-client";
@@ -33,7 +34,7 @@ export default function ProductScreen() {
         <>
           {p.imageUrl && <Image source={{ uri: productImageUri(p.imageUrl)! }} style={{ width: "100%", height: 200, borderRadius: radius.md, backgroundColor: colors.muted }} resizeMode="contain" />}
           <View style={{ gap: space(1.5) }}>
-            <Text style={[styles.title, { fontSize: 22 }]}>{p.name}</Text>
+            <DetailTitle>{p.name}</DetailTitle>
             <StockBadge p={p} />
           </View>
 

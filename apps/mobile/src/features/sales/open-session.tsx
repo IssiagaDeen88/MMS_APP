@@ -1,6 +1,7 @@
 import { Lock, Store, TriangleAlert } from "lucide-react-native";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, View } from "react-native";
+import { Text } from "@/components/text";
 import { GnfField } from "@/components/gnf-field";
 import { Button, Card, ErrorBanner, styles } from "@/components/ui";
 import { useAuth } from "@/features/auth/auth-context";

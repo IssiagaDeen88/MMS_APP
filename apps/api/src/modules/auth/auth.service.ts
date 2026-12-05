@@ -194,6 +194,8 @@ export async function refresh(refreshToken: string, meta: RequestMeta): Promise<
     await prisma.session.update({ where: { id: tokens.sessionId }, data: { revokedAt: now } });
     throw invalidSession();
   }
+  // L'appareil garde ses notifications push : il suit la session renouvelée.
+  await prisma.pushDevice.updateMany({ where: { sessionId: session.id }, data: { sessionId: tokens.sessionId } });
   return tokens;
 }
 
@@ -217,6 +219,7 @@ export async function logout(target: { refreshToken?: string | undefined; sessio
   if (!session || session.revokedAt) return;
 
   await prisma.session.update({ where: { id: session.id }, data: { revokedAt: new Date() } });
+  await prisma.pushDevice.deleteMany({ where: { sessionId: session.id } });
   await writeAudit({
     companyId: session.user.companyId,
     userId: session.userId,

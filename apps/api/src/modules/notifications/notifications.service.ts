@@ -1,4 +1,4 @@
-import { NOTIFICATION_TYPES, notificationListSchema, notificationReadSchema, type NotificationItem, type NotificationType } from "@micka/shared";
+import { NOTIFICATION_TYPES, notificationListSchema, notificationReadSchema, pushDeviceRemoveSchema, pushDeviceSchema, type NotificationItem, type NotificationType } from "@micka/shared";
 import { prisma } from "../../lib/prisma.js";
 import type { AuthContext } from "../../types/express.js";
 
@@ -44,4 +44,23 @@ export async function markRead(auth: AuthContext, rawInput: unknown) {
     data: { readAt: new Date() },
   });
   return { updated: count, ...(await unreadCount(auth)) };
+}
+
+/**
+ * Enregistre l'appareil de la session en cours pour les notifications push. Un jeton déjà connu
+ * (autre compte sur le même téléphone, ancienne session) est repris par la session en cours.
+ */
+export async function registerPushDevice(auth: AuthContext, rawInput: unknown) {
+  const input = pushDeviceSchema.parse(rawInput ?? {});
+  await prisma.pushDevice.upsert({
+    where: { token: input.token },
+    create: { token: input.token, platform: input.platform, userId: auth.userId, sessionId: auth.sessionId },
+    update: { platform: input.platform, userId: auth.userId, sessionId: auth.sessionId },
+  });
+}
+
+/** Retire l'appareil (notifications désactivées sur le téléphone). Seul son propriétaire peut le retirer. */
+export async function removePushDevice(auth: AuthContext, rawInput: unknown) {
+  const input = pushDeviceRemoveSchema.parse(rawInput ?? {});
+  await prisma.pushDevice.deleteMany({ where: { token: input.token, userId: auth.userId } });
 }

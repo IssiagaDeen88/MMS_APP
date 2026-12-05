@@ -2,10 +2,11 @@ import { formatGnf, type ServiceOrderStatus } from "@micka/shared";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { Banknote, UserCog } from "lucide-react-native";
 import { useState } from "react";
-import { ActivityIndicator, Alert, Text, View } from "react-native";
+import { ActivityIndicator, Alert, View } from "react-native";
+import { Text } from "@/components/text";
 import { Badge, InfoRow, ListRow, SectionTitle } from "@/components/lists";
 import { Sheet } from "@/components/sheet";
-import { Button, Card, ErrorBanner, Screen, styles } from "@/components/ui";
+import { Button, Card, DetailTitle, ErrorBanner, Screen, styles } from "@/components/ui";
 import { useAuth } from "@/features/auth/auth-context";
 import { PaymentSheet } from "@/features/sales/payment-sheet";
 import { STATUS_TONE, formatDay, useAssignees, useServiceOrder, useServiceOrderActions, type ServiceOrder } from "@/features/services/api";
@@ -70,7 +71,7 @@ export default function ServiceOrderScreen() {
       ) : (
         <>
           <View style={{ gap: space(1.5) }}>
-            <Text style={[styles.title, { fontSize: 22 }]}>{o.service.name}</Text>
+            <DetailTitle>{o.service.name}</DetailTitle>
             <Text style={styles.muted}>
               {o.number} · {formatDateTime(o.createdAt)} · {o.createdBy}
             </Text>

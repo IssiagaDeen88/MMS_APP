@@ -1,6 +1,7 @@
 import type { NotificationType, PermissionCode } from "@micka/shared";
 import { Prisma } from "../generated/prisma/client.js";
 import { prisma } from "./prisma.js";
+import { kickPush } from "./push.js";
 
 /**
  * Notifications (section 4.10). Elles sont créées DANS la transaction de l'opération qui les déclenche :
@@ -87,6 +88,8 @@ export async function notify(db: Db, input: NotifyInput): Promise<number> {
       ...(input.data !== undefined && { data: input.data }),
     })),
   });
+  // Le push part après la validation de la transaction (voir lib/push.ts).
+  kickPush();
   return recipients.length;
 }
 

@@ -2,7 +2,8 @@ import { formatGnf } from "@micka/shared";
 import { Stack, useRouter } from "expo-router";
 import { ChevronRight, Package, ScanBarcode, Search, ShieldCheck, Store, TriangleAlert, UserRound } from "lucide-react-native";
 import { useState } from "react";
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, View } from "react-native";
+import { Text } from "@/components/text";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { InfoRow } from "@/components/lists";
 import { Button, Card, ErrorBanner, styles } from "@/components/ui";
@@ -295,7 +296,7 @@ function LineRow({ line, onPress }: { line: CartLine; onPress: () => void }) {
           <Text style={[styles.hint, { color: colors.destructive }]}>Stock insuffisant ({formatQty(line.available ?? 0)} disponible)</Text>
         ) : null}
       </View>
-      <Text style={{ fontSize: 15, fontWeight: "700", color: colors.foreground }}>{formatGnf(line.gross - line.lineDiscount)}</Text>
+      <Text style={{ fontSize: 15, fontWeight: "700", color: colors.foreground, maxWidth: "40%", textAlign: "right" }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{formatGnf(line.gross - line.lineDiscount)}</Text>
     </Pressable>
   );
 }

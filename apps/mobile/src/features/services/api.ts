@@ -68,7 +68,7 @@ const qs = (params: Record<string, string | number | undefined>) => {
   return s.toString();
 };
 
-export const useServiceOrders = (params: { q: string; state: OrderState; mine: boolean }) =>
+export const useServiceOrders = (params: { q: string; state: OrderState; mine: boolean }, enabled = true) =>
   useInfiniteQuery({
     queryKey: ["services", "orders", params],
     queryFn: ({ signal, pageParam }) =>
@@ -78,6 +78,7 @@ export const useServiceOrders = (params: { q: string; state: OrderState; mine: b
       ),
     initialPageParam: 1,
     getNextPageParam: (last) => (last.page < last.pageCount ? last.page + 1 : undefined),
+    enabled,
   });
 
 export const useServiceOrder = (id: string) =>

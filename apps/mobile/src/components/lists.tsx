@@ -1,6 +1,7 @@
 import { ChevronRight, Search, X, type LucideIcon } from "lucide-react-native";
 import type { ReactNode } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
+import { Text, TextInput } from "@/components/text";
 import { colors, radius, space } from "@/lib/theme";
 import { ErrorBanner, styles } from "./ui";
 import { ApiError } from "@/lib/api-client";
@@ -61,8 +62,10 @@ const TONES: Record<Tone, { bg: string; fg: string }> = {
 
 export function Badge({ label, tone }: { label: string; tone: Tone }) {
   return (
-    <View style={{ alignSelf: "flex-start", backgroundColor: TONES[tone].bg, borderRadius: 6, paddingHorizontal: space(2), paddingVertical: 2 }}>
-      <Text style={{ fontSize: 12, fontWeight: "600", color: TONES[tone].fg }}>{label}</Text>
+    <View style={{ alignSelf: "flex-start", flexShrink: 1, backgroundColor: TONES[tone].bg, borderRadius: 6, paddingHorizontal: space(2), paddingVertical: 2 }}>
+      <Text style={{ fontSize: 12, fontWeight: "600", color: TONES[tone].fg }} numberOfLines={1}>
+        {label}
+      </Text>
     </View>
   );
 }
@@ -87,9 +90,13 @@ export function ListRow({ title, subtitle, right, rightHint, badge, leading, onP
         {badge}
       </View>
       {(right || rightHint) && (
-        <View style={{ alignItems: "flex-end", gap: space(1) }}>
-          {right ? <Text style={{ fontSize: 15, fontWeight: "700", color: colors.foreground }}>{right}</Text> : null}
-          {typeof rightHint === "string" ? <Text style={styles.hint}>{rightHint}</Text> : rightHint}
+        <View style={{ alignItems: "flex-end", gap: space(1), maxWidth: "45%" }}>
+          {right ? (
+            <Text style={{ fontSize: 15, fontWeight: "700", color: colors.foreground, textAlign: "right" }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+              {right}
+            </Text>
+          ) : null}
+          {typeof rightHint === "string" ? <Text style={[styles.hint, { textAlign: "right" }]}>{rightHint}</Text> : rightHint}
         </View>
       )}
       {onPress && <ChevronRight size={18} color={colors.mutedForeground} />}
@@ -109,13 +116,25 @@ export function ListState({ loading, error, empty, icon: Icon }: { loading: bool
   );
 }
 
+/**
+ * Montant ou nombre (« 12 500 000 GNF », « − 5 000 GNF », « 18 % ») : ses espaces sont insécables,
+ * il ne peut pas passer à la ligne ; il reste donc sur une ligne et rétrécit s'il manque de place.
+ */
+const AMOUNT = /^[−+-]?\s?\d[\d\u00a0\u202f\s.,]*(\u00a0?[A-Z]{3}|\s?%)?$/;
+
 /** Ligne « libellé : valeur » des fiches. */
 export function InfoRow({ label, value, strong, danger }: { label: string; value: ReactNode; strong?: boolean; danger?: boolean }) {
+  const amount = typeof value === "string" && AMOUNT.test(value);
   return (
-    <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space(3), paddingVertical: space(1.5) }}>
-      <Text style={styles.muted}>{label}</Text>
+    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space(3), paddingVertical: space(1.5) }}>
+      <Text style={[styles.muted, { flexShrink: amount ? 0 : 1 }]}>{label}</Text>
       {typeof value === "string" ? (
-        <Text style={{ fontSize: 14, flexShrink: 1, textAlign: "right", color: danger ? colors.destructive : colors.foreground, fontWeight: strong ? "700" : "400" }}>{value}</Text>
+        <Text
+          style={{ fontSize: strong ? 16 : 14, flexShrink: 1, textAlign: "right", color: danger ? colors.destructive : colors.foreground, fontWeight: strong ? "700" : "400" }}
+          {...(amount ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.6 } : {})}
+        >
+          {value}
+        </Text>
       ) : (
         value
       )}

@@ -201,6 +201,7 @@ model User {
   permissionOverrides UserPermissionOverride[]
   sessions            Session[]
   notifications       Notification[]
+  pushDevices         PushDevice[]
   auditLogs           AuditLog[]
   sales               Sale[]                   @relation("SaleSeller")
   assignedServices    ServiceOrder[]           @relation("ServiceAssignee")
@@ -283,10 +284,31 @@ model Session {
   replacedById String?   @db.Uuid
   createdAt    DateTime  @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pushDevices PushDevice[]
 
   @@index([userId])
   @@map("sessions")
+}
+
+/// Appareil mobile qui reçoit les notifications push, rattaché à la session ouverte sur cet appareil.
+/// Une session fermée, expirée ou un compte désactivé ne reçoit plus rien (filtre à l'envoi).
+model PushDevice {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @db.Uuid
+  sessionId String   @db.Uuid
+  /// Jeton Expo (ExponentPushToken[…]) : un appareil n'appartient qu'à une session à la fois.
+  token     String   @unique
+  platform  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([sessionId])
+  @@map("push_devices")
 }
 
 // =============================================================================
@@ -1384,11 +1406,14 @@ model Notification {
   key       String?
   data      Json?
   readAt    DateTime?
+  /// Notification push traitée (envoyée, ou aucun appareil) : null = à envoyer.
+  pushedAt  DateTime?
   createdAt DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, readAt])
+  @@index([pushedAt, createdAt])
   @@index([userId, createdAt])
   @@index([key])
   @@map("notifications")

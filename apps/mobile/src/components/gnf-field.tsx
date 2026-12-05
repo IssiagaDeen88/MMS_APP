@@ -1,6 +1,7 @@
 import { formatGnf, parseGnf } from "@micka/shared";
 import { useEffect, useState } from "react";
-import { Text, TextInput, View, type TextInputProps } from "react-native";
+import { View, type TextInputProps } from "react-native";
+import { Text, TextInput } from "@/components/text";
 import { colors, space } from "@/lib/theme";
 import { styles } from "./ui";
 

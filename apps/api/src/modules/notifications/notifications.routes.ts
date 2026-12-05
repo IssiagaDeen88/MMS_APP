@@ -16,3 +16,12 @@ notificationsRouter.get("/unread-count", async (req, res) => {
 notificationsRouter.post("/read", async (req, res) => {
   res.json(await notifications.markRead(getAuth(req), req.body));
 });
+/** Appareil mobile de la session en cours (notifications push). */
+notificationsRouter.post("/devices", async (req, res) => {
+  await notifications.registerPushDevice(getAuth(req), req.body);
+  res.status(204).end();
+});
+notificationsRouter.post("/devices/remove", async (req, res) => {
+  await notifications.removePushDevice(getAuth(req), req.body);
+  res.status(204).end();
+});

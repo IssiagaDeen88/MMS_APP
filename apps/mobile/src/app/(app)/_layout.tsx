@@ -3,6 +3,7 @@ import { Tabs } from "expo-router/tabs";
 import { House, Package, ShoppingCart, UserRound, Users, Wrench, type LucideIcon } from "lucide-react-native";
 import { useAuth } from "@/features/auth/auth-context";
 import { useUnreadCount } from "@/features/notifications/api";
+import { usePushNotifications } from "@/features/notifications/push";
 import { colors } from "@/lib/theme";
 
 /**
@@ -20,6 +21,7 @@ const TABS: { name: string; title: string; icon: LucideIcon; anyOf?: PermissionC
 
 export default function AppTabs() {
   const { hasPermission } = useAuth();
+  usePushNotifications();
   const unread = useUnreadCount().data?.unread ?? 0;
   return (
     <Tabs
@@ -28,7 +30,9 @@ export default function AppTabs() {
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.mutedForeground,
         tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.border },
-        tabBarLabelStyle: { fontSize: 12, fontWeight: "600" },
+        tabBarLabelStyle: { fontSize: 11, fontWeight: "600" },
+        // 6 onglets sur un petit écran : libellés à taille fixe, sinon ils se chevauchent.
+        tabBarAllowFontScaling: false,
       }}
     >
       {TABS.map(({ name, title, icon: Icon, anyOf }) => (

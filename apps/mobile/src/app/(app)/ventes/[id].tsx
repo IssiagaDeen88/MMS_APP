@@ -1,8 +1,9 @@
 import { formatGnf } from "@micka/shared";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { ActivityIndicator, Text, View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
+import { Text } from "@/components/text";
 import { Badge, InfoRow, SectionTitle } from "@/components/lists";
-import { Button, Card, ErrorBanner, Screen, styles } from "@/components/ui";
+import { Button, Card, DetailTitle, ErrorBanner, Screen, styles } from "@/components/ui";
 import { useAuth } from "@/features/auth/auth-context";
 import { useSale } from "@/features/data";
 import { ApiError } from "@/lib/api-client";
@@ -30,7 +31,7 @@ export default function SaleScreen() {
       ) : (
         <>
           <View style={{ gap: space(1.5) }}>
-            <Text style={[styles.title, { fontSize: 22 }]}>Vente {s.number}</Text>
+            <DetailTitle>Vente {s.number}</DetailTitle>
             <Text style={styles.muted}>
               {formatDateTime(s.createdAt)} · {s.seller.fullName}
               {s.cashRegister ? ` · ${s.cashRegister}` : ""}
@@ -66,7 +67,7 @@ export default function SaleScreen() {
                     {i.returnedQuantity ? ` · ${qty(i.returnedQuantity)} retourné` : ""}
                   </Text>
                 </View>
-                <Text style={{ fontSize: 14, fontWeight: "600", color: colors.foreground }}>{formatGnf(i.lineTotal)}</Text>
+                <Text style={{ fontSize: 14, fontWeight: "600", color: colors.foreground, maxWidth: "40%", textAlign: "right" }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{formatGnf(i.lineTotal)}</Text>
               </View>
             ))}
           </Card>

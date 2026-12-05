@@ -180,7 +180,7 @@ export interface Sale {
   note: string | null;
 }
 
-export const useSales = (params: { q?: string; customerId?: string; paymentStatus?: string; from?: string; to?: string }, enabled = true) =>
+export const useSales = (params: { q?: string; customerId?: string; sellerId?: string; paymentStatus?: string; from?: string; to?: string }, enabled = true) =>
   useList<SaleListItem, { summary: { total: number; paid: number; due: number } }>(["sales", "list"], "/sales", { ...params, q: params.q?.trim() || undefined }, enabled);
 
 export const useSale = (id: string) => useQuery({ queryKey: ["sales", "detail", id], queryFn: ({ signal }) => api.request<Sale>(`/sales/${id}`, { signal }) });
