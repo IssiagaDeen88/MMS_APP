@@ -121,6 +121,15 @@ export const useCustomers = (q: string, balance: "" | "due" | "over_limit") =>
 
 export const useCustomer = (id: string) => useQuery({ queryKey: ["partners", "customer", "detail", id], queryFn: ({ signal }) => api.request<Customer>(`/customers/${id}`, { signal }) });
 
+/** Création rapide d'un client (caisse, prestation). Droit « Créer un client ». */
+export function useCreateCustomer() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { name: string; phone: string | null; allowDuplicatePhone?: boolean }) => api.request<Customer>("/customers", { method: "POST", body }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["partners"] }),
+  });
+}
+
 /** Règlement d'une créance (reçu REC-…, factures les plus anciennes d'abord). Droit « Enregistrer un encaissement ». */
 export function useCustomerPayment() {
   const qc = useQueryClient();

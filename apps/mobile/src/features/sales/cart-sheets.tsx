@@ -1,13 +1,14 @@
 import { formatGnf, type DiscountInput } from "@micka/shared";
-import { Minus, Package, Plus, Trash2, UserRound, Users } from "lucide-react-native";
+import { Minus, Package, Plus, Trash2, UserPlus, UserRound, Users } from "lucide-react-native";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, FlatList, Image, Pressable, View } from "react-native";
+import { ActivityIndicator, Alert, FlatList, Image, Pressable, View } from "react-native";
 import { Text, TextInput } from "@/components/text";
 import { GnfField } from "@/components/gnf-field";
 import { Badge, ListRow, ListState, SearchBar } from "@/components/lists";
 import { Segmented, Sheet } from "@/components/sheet";
 import { Button, ErrorBanner, Field, styles } from "@/components/ui";
-import { productImageUri, useCustomers, type Customer } from "@/features/data";
+import { useAuth } from "@/features/auth/auth-context";
+import { productImageUri, useCreateCustomer, useCustomers, type Customer } from "@/features/data";
 import { ApiError } from "@/lib/api-client";
 import { colors, radius, space } from "@/lib/theme";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
@@ -96,13 +97,22 @@ export function ProductPickerSheet({ visible, initialQuery, onClose, onPick }: {
 // Choix du client
 // ---------------------------------------------------------------------------
 
-/** Choix d'un client (null : client comptoir / aucun client). Droit « Consulter les clients ». */
+/**
+ * Choix d'un client (null : client comptoir / aucun client). Droit « Consulter les clients ».
+ * Avec le droit « Créer un client » : création rapide (nom, téléphone), le nouveau client est choisi aussitôt.
+ */
 export function CustomerPickerSheet({ visible, title = "Client de la vente", noneLabel = "Client comptoir", noneHint = "Vente sans client identifié (pas de crédit)", onClose, onPick }: { visible: boolean; title?: string; noneLabel?: string; noneHint?: string; onClose: () => void; onPick: (customer: Customer | null) => Promise<void> | void }) {
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const { hasPermission } = useAuth();
   const list = useCustomers(useDebouncedValue(text, 250), "");
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
+
+  useEffect(() => {
+    if (visible) setCreating(false);
+  }, [visible]);
 
   async function pick(customer: Customer | null) {
     setError(null);
@@ -117,6 +127,17 @@ export function CustomerPickerSheet({ visible, title = "Client de la vente", non
     }
   }
 
+  if (creating) {
+    // La recherche tapée sert de point de départ : un numéro va dans le téléphone, sinon dans le nom.
+    const typed = text.trim();
+    const looksLikePhone = /^[\d\s+]+$/.test(typed);
+    return (
+      <Sheet visible={visible} title="Nouveau client" onClose={onClose}>
+        <NewCustomerForm initialName={looksLikePhone ? "" : typed} initialPhone={looksLikePhone ? typed : ""} onCancel={() => setCreating(false)} onCreated={(c) => void pick(c)} />
+      </Sheet>
+    );
+  }
+
   return (
     <Sheet visible={visible} title={title} onClose={onClose} scroll={false} full>
       <SearchBar value={text} onChange={setText} placeholder="Nom ou téléphone" />
@@ -127,7 +148,10 @@ export function CustomerPickerSheet({ visible, title = "Client de la vente", non
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ gap: space(2), paddingBottom: space(4) }}
         ListHeaderComponent={
-          <View style={{ marginBottom: space(2) }}>
+          <View style={{ marginBottom: space(2), gap: space(2) }}>
+            {hasPermission("customers.create") && (
+              <ListRow title="Nouveau client" subtitle="Créer le client en quelques secondes" leading={<UserPlus size={22} color={colors.primary} />} onPress={pending ? undefined : () => setCreating(true)} />
+            )}
             <ListRow title={noneLabel} subtitle={noneHint} leading={<UserRound size={22} color={colors.mutedForeground} />} onPress={pending ? undefined : () => void pick(null)} />
           </View>
         }
@@ -145,6 +169,42 @@ export function CustomerPickerSheet({ visible, title = "Client de la vente", non
         onEndReachedThreshold={0.4}
       />
     </Sheet>
+  );
+}
+
+/** Création rapide : nom et téléphone ; un téléphone déjà utilisé demande confirmation (ex. même famille). */
+function NewCustomerForm({ initialName, initialPhone, onCancel, onCreated }: { initialName: string; initialPhone: string; onCancel: () => void; onCreated: (c: Customer) => void }) {
+  const create = useCreateCustomer();
+  const [name, setName] = useState(initialName);
+  const [phone, setPhone] = useState(initialPhone);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(allowDuplicatePhone = false) {
+    setError(null);
+    if (name.trim().length === 0) return setError("Saisissez le nom du client.");
+    try {
+      onCreated(await create.mutateAsync({ name: name.trim(), phone: phone.trim() || null, ...(allowDuplicatePhone && { allowDuplicatePhone }) }));
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "PHONE_IN_USE") {
+        Alert.alert("Numéro déjà utilisé", `${err.message} Créer quand même un nouveau client ?`, [
+          { text: "Annuler", style: "cancel" },
+          { text: "Créer quand même", onPress: () => void submit(true) },
+        ]);
+        return;
+      }
+      setError(errorText(err, "Le client n'a pas pu être créé."));
+    }
+  }
+
+  return (
+    <>
+      <ErrorBanner message={error} />
+      <Field label="Nom" value={name} onChangeText={setName} placeholder="Ex. Mamadou Diallo" autoCapitalize="words" autoFocus={!initialName} />
+      <Field label="Téléphone (facultatif)" value={phone} onChangeText={setPhone} placeholder="Ex. 622 00 00 00" keyboardType="phone-pad" autoFocus={!!initialName} />
+      <Text style={styles.hint}>Adresse, plafond de crédit et autres informations se complètent ensuite sur le Web.</Text>
+      <Button label="Créer et choisir ce client" icon={UserPlus} onPress={() => void submit()} loading={create.isPending} />
+      <Button label="Retour à la liste" variant="ghost" onPress={onCancel} />
+    </>
   );
 }
 
