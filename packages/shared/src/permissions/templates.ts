@@ -91,10 +91,10 @@ export const ROLE_TEMPLATES: readonly RoleTemplate[] = [
   {
     key: "cashier",
     name: "Caissier",
-    description: "Encaissements, reçus, ouverture et clôture de sa caisse, suivi de ses opérations.",
+    description: "Encaissements, reçus, ouverture et clôture de sa caisse, dépenses courantes, suivi de ses opérations.",
     permissions: [
       ...scoped("own", "sales.view", "cash.view", "cash.open_close", "cash.collect"),
-      ...all("sales.create", "products.view", "customers.view", "customers.create"),
+      ...all("sales.create", "products.view", "customers.view", "customers.create", "finance.expense_create"),
     ],
   },
   {

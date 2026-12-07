@@ -1,13 +1,14 @@
 import { formatGnf } from "@micka/shared";
 import Constants from "expo-constants";
 import { useRouter } from "expo-router";
-import { KeyRound, LogOut } from "lucide-react-native";
+import { KeyRound, LogOut, Wallet } from "lucide-react-native";
 import { useState } from "react";
 import { Alert, View } from "react-native";
 import { Text } from "@/components/text";
 import { Button, Card, Screen, Title, styles } from "@/components/ui";
 import { useAuth, useMe } from "@/features/auth/auth-context";
 import { ChangePasswordForm } from "@/features/auth/change-password-form";
+import { EXPENSES_HREF } from "@/features/expenses/api";
 import { useSales } from "@/features/data";
 import { useServiceOrders } from "@/features/services/api";
 import { api } from "@/lib/api-client";
@@ -57,6 +58,22 @@ function MyDay() {
   );
 }
 
+/** Dépenses : saisie (droit « Enregistrer une dépense »), suivi et validation selon les droits. */
+function MyExpenses() {
+  const router = useRouter();
+  const { hasPermission } = useAuth();
+  const canCreate = hasPermission("finance.expense_create");
+  const canValidate = hasPermission("finance.expense_validate");
+  if (!canCreate && !canValidate && !hasPermission("finance.view")) return null;
+  return (
+    <Card style={{ gap: space(2) }}>
+      <Text style={{ fontSize: 16, fontWeight: "600", color: colors.foreground }}>Dépenses</Text>
+      {canCreate && <Button label="Nouvelle dépense" icon={Wallet} onPress={() => router.push("/depenses/nouvelle")} />}
+      <Button label={canValidate ? "Voir et valider les dépenses" : canCreate ? "Voir mes dépenses" : "Voir les dépenses"} variant="outline" onPress={() => router.push(EXPENSES_HREF)} />
+    </Card>
+  );
+}
+
 /** Mon compte : identité, rôles, activité du jour, mot de passe, déconnexion. */
 export default function AccountScreen() {
   const me = useMe();
@@ -81,6 +98,7 @@ export default function AccountScreen() {
       </Card>
 
       <MyDay />
+      <MyExpenses />
 
       <Card style={{ gap: space(3) }}>
         {changing ? (

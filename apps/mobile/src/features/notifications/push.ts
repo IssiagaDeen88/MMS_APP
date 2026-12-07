@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import * as Notifications from "expo-notifications";
 import { useRouter, type Href } from "expo-router";
+import { EXPENSES_HREF } from "@/features/expenses/api";
 import { useEffect, useRef } from "react";
 import { Platform } from "react-native";
 import { api } from "@/lib/api-client";
@@ -35,6 +36,11 @@ export function mobileRouteFor(link: string | null | undefined): Href {
   if (order) return { pathname: "/prestations/[id]", params: { id: order } };
   const sale = match(/^\/ventes\/([0-9a-f-]{36})$/);
   if (sale) return { pathname: "/ventes/[id]", params: { id: sale } };
+  // Dépense à valider : « /finances/depenses?voir=<id> ».
+  if (path === "/finances/depenses") {
+    const expense = (link ?? "").match(/[?&]voir=([0-9a-f-]{36})/)?.[1];
+    return expense ? { pathname: "/depenses/[id]", params: { id: expense } } : EXPENSES_HREF;
+  }
   return "/notifications";
 }
 

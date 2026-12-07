@@ -81,6 +81,7 @@ function RootNavigator() {
       <Stack.Protected guard={signedIn && !mustChange}>
         <Stack.Screen name="(app)" />
         <Stack.Screen name="notifications" options={{ headerShown: true, title: "Notifications", headerTintColor: colors.primary, headerBackTitle: "Retour" }} />
+        <Stack.Screen name="depenses" />
       </Stack.Protected>
       <Stack.Protected guard={mustChange}>
         <Stack.Screen name="changer-mot-de-passe" />
