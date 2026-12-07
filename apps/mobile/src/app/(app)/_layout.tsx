@@ -1,6 +1,6 @@
 import type { PermissionCode } from "@micka/shared";
 import { BottomTabBar, Tabs } from "expo-router/tabs";
-import { House, Package, ShoppingCart, UserRound, Users, Wrench, type LucideIcon } from "lucide-react-native";
+import { House, Package, ShoppingCart, UserRound, Users, Wrench, type LucideIcon } from "@/components/icons";
 import { useAuth } from "@/features/auth/auth-context";
 import { useUnreadCount } from "@/features/notifications/api";
 import { usePushNotifications } from "@/features/notifications/push";

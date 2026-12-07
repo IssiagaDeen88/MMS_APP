@@ -1,5 +1,5 @@
 import { formatGnf, type DiscountInput } from "@micka/shared";
-import { Minus, Package, Plus, Trash2, UserPlus, UserRound, Users, Wrench } from "lucide-react-native";
+import { Minus, Package, Plus, Trash2, UserPlus, UserRound, Users, Wrench } from "@/components/icons";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, FlatList, Image, Pressable, View } from "react-native";
 import { Text, TextInput } from "@/components/text";

@@ -1,6 +1,6 @@
 import { URGENT_NOTIFICATION_TYPES, type NotificationItem } from "@micka/shared";
 import { Stack } from "expo-router";
-import { Bell, CheckCheck } from "lucide-react-native";
+import { Bell, CheckCheck } from "@/components/icons";
 import { useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, View } from "react-native";
 import { Text } from "@/components/text";

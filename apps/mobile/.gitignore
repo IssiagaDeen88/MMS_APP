@@ -43,3 +43,6 @@ yarn-error.*
 # Clé privée du compte de service Firebase (notifications push) : à téléverser sur EAS, JAMAIS dans Git.
 *firebase-adminsdk*.json
 service-account*.json
+
+# Fichier Firebase (notifications push) : fourni à EAS comme variable de type fichier, jamais versionné
+google-services.json

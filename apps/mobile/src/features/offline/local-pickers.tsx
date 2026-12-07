@@ -1,6 +1,6 @@
 import { formatGnf } from "@micka/shared";
 import { useQuery } from "@tanstack/react-query";
-import { UserRound, Wrench } from "lucide-react-native";
+import { UserRound, Wrench } from "@/components/icons";
 import { useEffect, useState } from "react";
 import { FlatList } from "react-native";
 import { ListRow, ListState, SearchBar } from "@/components/lists";

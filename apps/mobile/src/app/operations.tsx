@@ -1,7 +1,7 @@
 import { formatGnf } from "@micka/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import { CloudUpload, RotateCcw, Trash2 } from "lucide-react-native";
+import { CloudUpload, RotateCcw, Trash2 } from "@/components/icons";
 import { useEffect } from "react";
 import { Alert, FlatList, RefreshControl, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";

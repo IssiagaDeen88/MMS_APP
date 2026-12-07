@@ -1,6 +1,6 @@
 import { formatGnf } from "@micka/shared";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { CircleCheck, ReceiptText, ShoppingCart, Wrench } from "lucide-react-native";
+import { CircleCheck, ReceiptText, ShoppingCart, Wrench } from "@/components/icons";
 import { View } from "react-native";
 import { Text } from "@/components/text";
 import { InfoRow, ListRow, SectionTitle } from "@/components/lists";

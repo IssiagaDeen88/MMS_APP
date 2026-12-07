@@ -1,6 +1,6 @@
 import { formatGnf, type ServiceOrderStatus } from "@micka/shared";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { Banknote, UserCog } from "lucide-react-native";
+import { Banknote, UserCog } from "@/components/icons";
 import { useState } from "react";
 import { ActivityIndicator, Alert, View } from "react-native";
 import { Text } from "@/components/text";

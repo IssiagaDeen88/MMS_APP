@@ -8,6 +8,7 @@ import { AppLayout } from "@/layouts/app-layout";
 import { ComingSoonPage } from "@/pages/coming-soon-page";
 import { HomeRedirect } from "@/pages/home-redirect";
 import { NotFoundPage } from "@/pages/not-found-page";
+import { PrivacyPage } from "@/pages/privacy-page";
 
 /**
  * Chaque module est chargé à la demande (découpage du JavaScript) :
@@ -48,6 +49,8 @@ export const router = createBrowserRouter([
     ),
   },
   { path: "/changer-mot-de-passe", element: <ForcedChangePasswordPage /> },
+  /** Page publique (sans connexion) : lien demandé par Google Play pour l'application mobile. */
+  { path: "/confidentialite", element: <PrivacyPage /> },
   {
     element: <RequireAuth />,
     children: [

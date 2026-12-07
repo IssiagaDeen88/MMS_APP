@@ -1,6 +1,6 @@
 import { formatGnf } from "@micka/shared";
 import { useRouter } from "expo-router";
-import { Plus, Wallet } from "lucide-react-native";
+import { Plus, Wallet } from "@/components/icons";
 import { useState } from "react";
 import { FlatList, RefreshControl, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";

@@ -2,7 +2,7 @@ import { formatGnf, type OfflineSaleInput } from "@micka/shared";
 import { useQuery } from "@tanstack/react-query";
 import { randomUUID } from "expo-crypto";
 import { useRouter } from "expo-router";
-import { ChevronRight, CircleCheck, Package, ScanBarcode, Search, Store, TriangleAlert, UserRound, WifiOff } from "lucide-react-native";
+import { ChevronRight, CircleCheck, Package, ScanBarcode, Search, Store, TriangleAlert, UserRound, WifiOff } from "@/components/icons";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, View } from "react-native";
 import { GnfField } from "@/components/gnf-field";

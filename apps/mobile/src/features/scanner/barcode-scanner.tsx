@@ -1,5 +1,5 @@
 import { CameraView, useCameraPermissions } from "expo-camera";
-import { X } from "lucide-react-native";
+import { X } from "@/components/icons";
 import { useRef } from "react";
 import { Modal, Pressable, View } from "react-native";
 import { Text } from "@/components/text";

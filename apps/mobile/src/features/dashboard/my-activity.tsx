@@ -1,5 +1,5 @@
 import { formatGnf, type PermissionCode } from "@micka/shared";
-import { Receipt, TrendingUp, type LucideIcon } from "lucide-react-native";
+import { Receipt, TrendingUp, type LucideIcon } from "@/components/icons";
 import { useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import { Chips } from "@/components/lists";

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Micka Multi-Services",
     "slug": "micka-multiservice",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -18,7 +18,12 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.mickamultiservice.app",
-      "googleServicesFile": "./google-services.json"
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -30,7 +35,9 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Micka utilise la caméra pour scanner les codes-barres des produits."
+          "cameraPermission": "Micka utilise la caméra pour scanner les codes-barres des produits.",
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
         }
       ],
       [

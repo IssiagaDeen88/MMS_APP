@@ -1,4 +1,4 @@
-import { X } from "lucide-react-native";
+import { X } from "@/components/icons";
 import type { ReactNode } from "react";
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from "react-native";
 import { Text } from "@/components/text";

@@ -1,4 +1,4 @@
-import { ChevronRight, Search, X, type LucideIcon } from "lucide-react-native";
+import { ChevronRight, Search, X, type LucideIcon } from "@/components/icons";
 import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
 import { Text, TextInput } from "@/components/text";

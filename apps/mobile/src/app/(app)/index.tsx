@@ -17,7 +17,7 @@ import {
   Wrench,
   ClipboardCheck,
   type LucideIcon,
-} from "lucide-react-native";
+} from "@/components/icons";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { Text } from "@/components/text";

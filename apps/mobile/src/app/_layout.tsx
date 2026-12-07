@@ -1,7 +1,7 @@
 import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { WifiOff } from "lucide-react-native";
+import { WifiOff } from "@/components/icons";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, AppState, Image, View } from "react-native";
 import { Text } from "@/components/text";

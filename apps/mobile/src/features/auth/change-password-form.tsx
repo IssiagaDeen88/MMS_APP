@@ -1,5 +1,5 @@
 import { passwordSchema } from "@micka/shared";
-import { KeyRound } from "lucide-react-native";
+import { KeyRound } from "@/components/icons";
 import { useState } from "react";
 import { Alert, View } from "react-native";
 import { Button, ErrorBanner, Field } from "@/components/ui";

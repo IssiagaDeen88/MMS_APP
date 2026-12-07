@@ -1,6 +1,6 @@
 import { formatGnf } from "@micka/shared";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { Banknote, Phone } from "lucide-react-native";
+import { Banknote, Phone } from "@/components/icons";
 import { useState } from "react";
 import { ActivityIndicator, Linking, View } from "react-native";
 import { Text } from "@/components/text";

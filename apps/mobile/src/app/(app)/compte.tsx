@@ -1,7 +1,7 @@
 import { formatGnf } from "@micka/shared";
 import Constants from "expo-constants";
 import { useRouter } from "expo-router";
-import { CloudUpload, KeyRound, LogOut, Wallet } from "lucide-react-native";
+import { CloudUpload, KeyRound, LogOut, Wallet } from "@/components/icons";
 import { useState } from "react";
 import { Alert, View } from "react-native";
 import { Text } from "@/components/text";

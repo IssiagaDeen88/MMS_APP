@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { ChevronRight, CloudUpload, RefreshCw, TriangleAlert, WifiOff } from "lucide-react-native";
+import { ChevronRight, CloudUpload, RefreshCw, TriangleAlert, WifiOff } from "@/components/icons";
 import { Pressable } from "react-native";
 import { Text } from "@/components/text";
 import { formatRelative } from "@/lib/format";

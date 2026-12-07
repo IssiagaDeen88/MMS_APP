@@ -1,6 +1,6 @@
 import { formatGnf } from "@micka/shared";
 import { useRouter } from "expo-router";
-import { ReceiptText, ShoppingCart } from "lucide-react-native";
+import { ReceiptText, ShoppingCart } from "@/components/icons";
 import { useState } from "react";
 import { FlatList, RefreshControl, View } from "react-native";
 import { Text } from "@/components/text";

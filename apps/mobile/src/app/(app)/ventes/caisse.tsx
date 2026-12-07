@@ -1,6 +1,6 @@
 import { formatGnf } from "@micka/shared";
 import { Stack, useRouter } from "expo-router";
-import { ChevronRight, Package, ScanBarcode, Search, ShieldCheck, Store, TriangleAlert, UserRound } from "lucide-react-native";
+import { ChevronRight, Package, ScanBarcode, Search, ShieldCheck, Store, TriangleAlert, UserRound } from "@/components/icons";
 import { useState } from "react";
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { Text } from "@/components/text";

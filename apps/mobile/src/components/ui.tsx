@@ -1,4 +1,4 @@
-import type { LucideIcon } from "lucide-react-native";
+import type { LucideIcon } from "@/components/icons";
 import { forwardRef, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, type TextInputInstance, type TextInputProps, type ViewStyle } from "react-native";
 import { Text, TextInput } from "@/components/text";

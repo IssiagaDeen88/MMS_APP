@@ -1,4 +1,4 @@
-import { Eye, EyeOff, LogIn } from "lucide-react-native";
+import { Eye, EyeOff, LogIn } from "@/components/icons";
 import { useRef, useState } from "react";
 import { Image, KeyboardAvoidingView, Platform, Pressable, View, type TextInputInstance } from "react-native";
 import { Text } from "@/components/text";

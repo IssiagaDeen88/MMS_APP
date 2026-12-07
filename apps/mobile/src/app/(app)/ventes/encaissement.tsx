@@ -1,6 +1,6 @@
 import { formatGnf } from "@micka/shared";
 import { Stack, useRouter } from "expo-router";
-import { Plus, Trash2 } from "lucide-react-native";
+import { Plus, Trash2 } from "@/components/icons";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
 import { Text } from "@/components/text";

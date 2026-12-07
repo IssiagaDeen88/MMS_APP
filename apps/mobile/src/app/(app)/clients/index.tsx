@@ -1,6 +1,6 @@
 import { formatGnf } from "@micka/shared";
 import { useRouter } from "expo-router";
-import { Users } from "lucide-react-native";
+import { Users } from "@/components/icons";
 import { useState } from "react";
 import { FlatList, RefreshControl, View } from "react-native";
 import { Text } from "@/components/text";

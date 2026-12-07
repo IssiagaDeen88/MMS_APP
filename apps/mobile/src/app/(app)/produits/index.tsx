@@ -1,6 +1,6 @@
 import { formatGnf } from "@micka/shared";
 import { useRouter } from "expo-router";
-import { Package, ScanBarcode } from "lucide-react-native";
+import { Package, ScanBarcode } from "@/components/icons";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ComponentProps } from "react";
 import { Alert, FlatList, Image, Pressable, RefreshControl, View } from "react-native";

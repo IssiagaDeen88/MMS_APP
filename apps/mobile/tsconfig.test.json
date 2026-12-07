@@ -8,6 +8,7 @@
   "include": [
     "src/**/*.test.ts",
     "src/test",
+    "app.config.ts",
     "expo-env.d.ts"
   ],
   "exclude": []

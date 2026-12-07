@@ -1,4 +1,4 @@
-import { Lock, Store, TriangleAlert } from "lucide-react-native";
+import { Lock, Store, TriangleAlert } from "@/components/icons";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { Text } from "@/components/text";

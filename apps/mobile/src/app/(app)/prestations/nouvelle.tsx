@@ -2,7 +2,7 @@ import { formatGnf } from "@micka/shared";
 import { useQuery } from "@tanstack/react-query";
 import { randomUUID } from "expo-crypto";
 import { useRouter } from "expo-router";
-import { ChevronRight, UserRound, WifiOff, Wrench } from "lucide-react-native";
+import { ChevronRight, UserRound, WifiOff, Wrench } from "@/components/icons";
 import { useState } from "react";
 import { Alert, FlatList, Pressable, View } from "react-native";
 import { Text } from "@/components/text";
