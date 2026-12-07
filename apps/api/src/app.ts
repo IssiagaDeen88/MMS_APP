@@ -1,9 +1,10 @@
 import cookieParser from "cookie-parser";
 import cors from "cors";
-import express, { type Express } from "express";
+import express, { type Express, type Router } from "express";
 import helmet from "helmet";
 import { pinoHttp } from "pino-http";
-import { env } from "./config/env.js";
+import { apiDocsEnabled, env } from "./config/env.js";
+import { docsRouter } from "./docs/docs.routes.js";
 import { logger } from "./lib/logger.js";
 import { errorHandler } from "./middlewares/error-handler.js";
 import { notFound } from "./middlewares/not-found.js";
@@ -33,6 +34,50 @@ import { settingsRouter } from "./modules/settings/settings.routes.js";
 import { usersRouter } from "./modules/users/users.routes.js";
 import { healthRouter } from "./routes/health.js";
 
+/**
+ * Modules de l'API et leur adresse. Servent aussi à la documentation (docs/openapi.ts), qui parcourt
+ * ces routeurs pour lister chaque route avec ses droits.
+ */
+export const API_MODULES: readonly (readonly [string, Router])[] = [
+  ["/api/health", healthRouter],
+  ["/api/auth", authRouter],
+  ["/api/users", usersRouter],
+  ["/api/roles", rolesRouter],
+  ["/api/branches", branchesRouter],
+  ["/api/settings", settingsRouter],
+  ["/api/payment-methods", paymentMethodsRouter],
+  ["/api/cash-registers", cashRegistersRouter],
+  ["/api/categories", categoriesRouter],
+  ["/api/units", unitsRouter],
+  ["/api/products", productsRouter],
+  ["/api/stock", stockRouter],
+  ["/api/inventories", inventoriesRouter],
+  ["/api/customers", customersRouter],
+  ["/api/suppliers", suppliersRouter],
+  ["/api/cash", cashRouter],
+  ["/api/carts", cartsRouter],
+  ["/api/pos", posRouter],
+  ["/api/sales", salesRouter],
+  ["/api/quotes", quotesRouter],
+  ["/api/receipts", receiptsRouter],
+  ["/api/dashboard", dashboardRouter],
+  ["/api/reports", reportsRouter],
+  ["/api/finance", financeRouter],
+  ["/api/audit", auditRouter],
+  ["/api/notifications", notificationsRouter],
+  ["/api/offline", offlineRouter],
+  ["/api/search", searchRouter],
+  ["/api/service-categories", serviceCategoriesRouter],
+  ["/api/services", servicesRouter],
+  ["/api/service-orders", serviceOrdersRouter],
+  ["/api/purchases/lookup", purchasesLookupRouter],
+  ["/api/purchase-orders", purchaseOrdersRouter],
+  ["/api/goods-receipts", goodsReceiptsRouter],
+  ["/api/supplier-returns", supplierReturnsRouter],
+  ["/api/supplier-invoices", supplierInvoicesRouter],
+  ["/api/supplier-payments", supplierPaymentsRouter],
+];
+
 /** Construit l'application Express (sans la démarrer, pour pouvoir la tester). */
 export function createApp(): Express {
   const app = express();
@@ -46,43 +91,8 @@ export function createApp(): Express {
   app.use(cookieParser());
   app.use(pinoHttp({ logger }));
 
-  app.use("/api/health", healthRouter);
-  app.use("/api/auth", authRouter);
-  app.use("/api/users", usersRouter);
-  app.use("/api/roles", rolesRouter);
-  app.use("/api/branches", branchesRouter);
-  app.use("/api/settings", settingsRouter);
-  app.use("/api/payment-methods", paymentMethodsRouter);
-  app.use("/api/cash-registers", cashRegistersRouter);
-  app.use("/api/categories", categoriesRouter);
-  app.use("/api/units", unitsRouter);
-  app.use("/api/products", productsRouter);
-  app.use("/api/stock", stockRouter);
-  app.use("/api/inventories", inventoriesRouter);
-  app.use("/api/customers", customersRouter);
-  app.use("/api/suppliers", suppliersRouter);
-  app.use("/api/cash", cashRouter);
-  app.use("/api/carts", cartsRouter);
-  app.use("/api/pos", posRouter);
-  app.use("/api/sales", salesRouter);
-  app.use("/api/quotes", quotesRouter);
-  app.use("/api/receipts", receiptsRouter);
-  app.use("/api/dashboard", dashboardRouter);
-  app.use("/api/reports", reportsRouter);
-  app.use("/api/finance", financeRouter);
-  app.use("/api/audit", auditRouter);
-  app.use("/api/notifications", notificationsRouter);
-  app.use("/api/offline", offlineRouter);
-  app.use("/api/search", searchRouter);
-  app.use("/api/service-categories", serviceCategoriesRouter);
-  app.use("/api/services", servicesRouter);
-  app.use("/api/service-orders", serviceOrdersRouter);
-  app.use("/api/purchases/lookup", purchasesLookupRouter);
-  app.use("/api/purchase-orders", purchaseOrdersRouter);
-  app.use("/api/goods-receipts", goodsReceiptsRouter);
-  app.use("/api/supplier-returns", supplierReturnsRouter);
-  app.use("/api/supplier-invoices", supplierInvoicesRouter);
-  app.use("/api/supplier-payments", supplierPaymentsRouter);
+  for (const [path, router] of API_MODULES) app.use(path, router);
+  if (apiDocsEnabled) app.use("/api/docs", docsRouter(API_MODULES));
 
   app.use(notFound);
   app.use(errorHandler);

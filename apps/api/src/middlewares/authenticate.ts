@@ -1,4 +1,5 @@
 import type { Request, RequestHandler } from "express";
+import { describeAccess } from "../docs/access.js";
 import { HttpError } from "../lib/http-error.js";
 import { prisma } from "../lib/prisma.js";
 import { verifyAccessToken } from "../lib/tokens.js";
@@ -20,7 +21,7 @@ const unauthorized = (message = "Vous devez être connecté.") => new HttpError(
  * session non fermée, compte actif. Une déconnexion ou une désactivation prend donc effet immédiatement.
  */
 export function authenticate(options: AuthenticateOptions = {}): RequestHandler {
-  return async (req, _res, next) => {
+  return describeAccess({ authenticated: true }, async (req, _res, next) => {
     const header = req.headers.authorization;
     if (!header?.startsWith("Bearer ")) return next(unauthorized());
 
@@ -77,7 +78,7 @@ export function authenticate(options: AuthenticateOptions = {}): RequestHandler 
       scopes: effective.scopes,
     };
     next();
-  };
+  });
 }
 
 /** Utilisateur connecté (à utiliser après authenticate). */

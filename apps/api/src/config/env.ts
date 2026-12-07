@@ -27,6 +27,9 @@ const envSchema = z.object({
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(7),
   LOGIN_MAX_FAILURES: z.coerce.number().int().min(3).max(20).default(5),
   LOGIN_LOCK_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
+
+  /** Documentation Swagger (/api/docs) : ouverte par défaut, sauf en production. */
+  API_DOCS_ENABLED: z.stringbool().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -42,3 +45,4 @@ if (!parsed.success) {
 
 export const env = parsed.data;
 export const isProduction = env.NODE_ENV === "production";
+export const apiDocsEnabled = env.API_DOCS_ENABLED ?? !isProduction;

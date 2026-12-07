@@ -9,7 +9,7 @@ import type { AuthContext } from "../../types/express.js";
  * Lecture seule, informations strictement nécessaires.
  */
 
-const searchSchema = z.object({ q: z.string().trim().max(100).default("") });
+export const searchSchema = z.object({ q: z.string().trim().max(100).default("") });
 
 export async function searchPurchaseProducts(auth: AuthContext, rawQuery: unknown) {
   const { q } = searchSchema.parse(rawQuery);
@@ -53,7 +53,7 @@ export async function searchPurchaseProducts(auth: AuthContext, rawQuery: unknow
 // ---------------------------------------------------------------------------
 
 export const RESTOCK_STATES = ["tous", "rupture", "faible"] as const;
-const restockSchema = z.object({
+export const restockSchema = z.object({
   etat: z.enum(RESTOCK_STATES).default("tous"),
   /** Seulement les produits dont le dernier achat vient de ce fournisseur. */
   supplierId: z.uuid().optional(),
