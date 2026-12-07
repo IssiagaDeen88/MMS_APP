@@ -12,6 +12,7 @@ import type { AuthContext } from "../../types/express.js";
 import { assertMethodBalance } from "../finance/treasury.service.js";
 import { findOpenSession } from "../cash/cash-sessions.service.js";
 import { formatAmount } from "../partners/partners.shared.js";
+import { cancelOrdersOfSaleItems } from "../services/service-orders.service.js";
 
 /**
  * Annulations et retours (section 4.2) : jamais de suppression. Le stock, la caisse et la créance du
@@ -107,6 +108,13 @@ export async function cancelSale(auth: AuthContext, id: string, rawInput: unknow
       where: { id: sale.id },
       data: { status: "CANCELLED", cancelledAt: now, cancelledById: auth.userId, cancelReason: input.reason },
     });
+    // Prestations vendues : leurs fiches encore ouvertes sont annulées.
+    await cancelOrdersOfSaleItems(
+      tx,
+      auth,
+      sale.items.filter((i) => i.serviceId).map((i) => i.id),
+      `Vente ${sale.number} annulée : ${input.reason}`,
+    );
     await writeAudit(
       {
         companyId: auth.companyId,
@@ -231,6 +239,14 @@ export async function createReturn(auth: AuthContext, id: string, rawInput: unkn
         });
       }
     }
+
+    // Prestation entièrement retournée : sa fiche encore ouverte est annulée.
+    await cancelOrdersOfSaleItems(
+      tx,
+      auth,
+      lines.filter((l) => l.item.serviceId && l.fully).map((l) => l.item.id),
+      `Retour ${number} (${sale.number}) : ${input.reason}`,
+    );
 
     if (creditAmount > 0 && sale.customerId) {
       await recordBalanceEntry(tx, {

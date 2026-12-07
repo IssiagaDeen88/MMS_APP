@@ -1,5 +1,5 @@
 import { formatGnf, SERVICE_ORDER_STATUS_LABELS, type ServiceOrderStatus } from "@micka/shared";
-import { AlertCircle, ArrowLeft, Ban, CheckCircle2, FileText, History, Loader2, Pencil, Plus, Printer, Search, UserCheck, Wallet, Wrench } from "lucide-react";
+import { AlertCircle, ArrowLeft, Ban, CheckCircle2, FileText, History, Loader2, Pencil, Plus, Printer, Receipt, Search, UserCheck, Wallet, Wrench } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
@@ -440,6 +440,18 @@ export function ServiceOrderDetailPage() {
         </div>
       </div>
 
+      {o.sale && (
+        <Alert>
+          <Receipt />
+          <span>
+            Vendue en caisse et réglée par la facture{" "}
+            <Link to={`/ventes/${o.sale.id}`} className="font-medium text-primary hover:underline">
+              {o.sale.number}
+            </Link>
+            . Prix, client et annulation se gèrent sur la vente (annulation ou retour).
+          </span>
+        </Alert>
+      )}
       {o.cancellation && (
         <Alert variant="destructive">
           <Ban />
@@ -719,7 +731,13 @@ function EditDialog({ order: o, onClose }: { order: ServiceOrder; onClose: () =>
     setError(null);
     if (price === null) return setError("Indiquez le prix.");
     try {
-      await update.mutateAsync({ id: o.id, customerId: customer?.id ?? null, description: description.trim() || null, price, discount: discount ?? 0, dueAt: dueAt || null });
+      await update.mutateAsync({
+        id: o.id,
+        description: description.trim() || null,
+        dueAt: dueAt || null,
+        // Prestation vendue en caisse : prix, remise et client suivent la facture.
+        ...(o.canEditPrice && { customerId: customer?.id ?? null, price, discount: discount ?? 0 }),
+      });
       toast.success("Prestation mise à jour.");
       onClose();
     } catch (err) {
@@ -730,12 +748,20 @@ function EditDialog({ order: o, onClose }: { order: ServiceOrder; onClose: () =>
     <Dialog open onOpenChange={(v) => !v && !update.isPending && onClose()}>
       <DialogContent className="max-h-[94vh] max-w-xl overflow-y-auto">
         <DialogTitle>Modifier {o.number}</DialogTitle>
-        <DialogDescription>{o.paidAmount > 0 ? `${formatGnf(o.paidAmount)} déjà versés : le total ne peut pas descendre en dessous.` : "Possible jusqu'à la livraison."}</DialogDescription>
+        <DialogDescription>
+          {o.sale
+            ? `Vendue sur la facture ${o.sale.number} : seuls le besoin du client et la date promise se modifient ici.`
+            : o.paidAmount > 0
+              ? `${formatGnf(o.paidAmount)} déjà versés : le total ne peut pas descendre en dessous.`
+              : "Possible jusqu'à la livraison."}
+        </DialogDescription>
         <form onSubmit={submit} className="space-y-4" noValidate>
           <ErrorBox error={error} />
-          <Field id="edit-customer" label="Client">
-            <CustomerPicker id="edit-customer" value={customer} onChange={setCustomer} />
-          </Field>
+          {o.canEditPrice && (
+            <Field id="edit-customer" label="Client">
+              <CustomerPicker id="edit-customer" value={customer} onChange={setCustomer} />
+            </Field>
+          )}
           <Field id="edit-desc" label="Besoin du client">
             <textarea
               id="edit-desc"
@@ -746,12 +772,16 @@ function EditDialog({ order: o, onClose }: { order: ServiceOrder; onClose: () =>
             />
           </Field>
           <div className="grid gap-3 sm:grid-cols-3">
-            <Field id="edit-price" label="Prix">
-              <GnfInput id="edit-price" value={price} onChange={setPrice} />
-            </Field>
-            <Field id="edit-discount" label="Remise">
-              <GnfInput id="edit-discount" value={discount} onChange={setDiscount} />
-            </Field>
+            {o.canEditPrice && (
+              <>
+                <Field id="edit-price" label="Prix">
+                  <GnfInput id="edit-price" value={price} onChange={setPrice} />
+                </Field>
+                <Field id="edit-discount" label="Remise">
+                  <GnfInput id="edit-discount" value={discount} onChange={setDiscount} />
+                </Field>
+              </>
+            )}
             <Field id="edit-due" label="Promise le">
               <Input id="edit-due" type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} />
             </Field>

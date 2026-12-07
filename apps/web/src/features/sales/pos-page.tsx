@@ -19,6 +19,7 @@ import {
   Trash2,
   User,
   UserPlus,
+  Wrench,
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -39,7 +40,7 @@ import { ProductThumb } from "@/features/products/product-bits";
 import { api, ApiError } from "@/lib/api-client";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { cn } from "@/lib/utils";
-import { useCartList, useCartMutations, useCurrentCart, useCurrentSession, usePosSearch, useQuoteActions, type Cart, type CartLine, type QuoteDoc, type Sale } from "./api";
+import { useCartList, useCartMutations, useCurrentCart, useCurrentSession, usePosSearch, useQuoteActions, type Cart, type CartLine, type PosProduct, type QuoteDoc, type Sale } from "./api";
 import { ApprovalDialog, DiscountDialog } from "./cart-dialogs";
 import { PaymentDialog } from "./payment-dialog";
 import { printDocument } from "./sale-actions";
@@ -113,9 +114,9 @@ function Till({ methods }: { methods: Parameters<typeof PaymentDialog>[0]["metho
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_420px] xl:grid-cols-[minmax(0,1fr)_460px]">
       <ProductSearch
         inputRef={searchRef}
-        onAdd={async (productId) => {
+        onAdd={async (item) => {
           try {
-            await mutations.addItem.mutateAsync({ cartId: c.id, productId });
+            await mutations.addItem.mutateAsync({ cartId: c.id, ...(item.kind === "service" ? { serviceId: item.id } : { productId: item.id }) });
           } catch (err) {
             toast.error(errorText(err));
           }
@@ -151,7 +152,7 @@ function Till({ methods }: { methods: Parameters<typeof PaymentDialog>[0]["metho
 // Recherche d'articles
 // ---------------------------------------------------------------------------
 
-function ProductSearch({ onAdd, inputRef }: { onAdd: (productId: string) => Promise<void>; inputRef: React.RefObject<HTMLInputElement | null> }) {
+function ProductSearch({ onAdd, inputRef }: { onAdd: (item: PosProduct) => Promise<void>; inputRef: React.RefObject<HTMLInputElement | null> }) {
   const [text, setText] = useState("");
   const q = useDebouncedValue(text.trim(), 200);
   const results = usePosSearch(q);
@@ -160,10 +161,10 @@ function ProductSearch({ onAdd, inputRef }: { onAdd: (productId: string) => Prom
   useEffect(() => inputRef.current?.focus(), [inputRef]);
 
   // Le champ est vidé tout de suite : avec une douchette, le code suivant peut arriver avant la réponse du serveur.
-  async function add(productId: string) {
+  async function add(item: PosProduct) {
     setText("");
     inputRef.current?.focus();
-    await onAdd(productId);
+    await onAdd(item);
   }
 
   /** Entrée : code-barres ou référence exacte (douchette), ou résultat unique → ajouté directement. */
@@ -175,7 +176,7 @@ function ProductSearch({ onAdd, inputRef }: { onAdd: (productId: string) => Prom
     const upToDate = value === q && results.data && !results.isPlaceholderData && !results.isFetching;
     const fresh = upToDate ? results.data! : await fetchExact(value);
     const pick = fresh.find((p) => p.exact) ?? (fresh.length === 1 ? fresh[0] : undefined);
-    if (pick) return void (await onAdd(pick.id));
+    if (pick) return void (await onAdd(pick));
     if (fresh.length === 0) toast.error(`Aucun article pour « ${value} ».`);
     // Plusieurs résultats : la recherche est remise pour choisir (si rien n'a été tapé depuis).
     else setText((current) => current || value);
@@ -192,7 +193,7 @@ function ProductSearch({ onAdd, inputRef }: { onAdd: (productId: string) => Prom
           ref={inputRef}
           type="search"
           aria-label="Rechercher un article"
-          placeholder="Nom, référence ou code-barres (douchette)…"
+          placeholder="Article ou prestation : nom, référence, code-barres (douchette)…"
           className="h-12 pl-10 text-base"
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -208,7 +209,7 @@ function ProductSearch({ onAdd, inputRef }: { onAdd: (productId: string) => Prom
         {!q ? (
           <div className="flex h-full flex-col items-center justify-center py-4 text-center text-muted-foreground lg:py-12">
             <Search className="hidden size-10 lg:block" />
-            <p className="mt-3 text-sm">Tapez le nom d'un article ou scannez son code-barres.</p>
+            <p className="mt-3 text-sm">Tapez le nom d'un article ou d'une prestation, ou scannez un code-barres.</p>
             <p className="text-xs">Entrée ajoute directement l'article trouvé.</p>
           </div>
         ) : results.isLoading ? (
@@ -221,18 +222,25 @@ function ProductSearch({ onAdd, inputRef }: { onAdd: (productId: string) => Prom
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
             {items.map((p) => (
               <button
-                key={p.id}
+                key={`${p.kind}:${p.id}`}
                 type="button"
-                onClick={() => void add(p.id)}
+                onClick={() => void add(p)}
                 className={cn(
                   "flex flex-col gap-2 rounded-lg border bg-card p-2.5 text-left transition-colors hover:border-primary hover:bg-primary/5",
                   p.stockStatus === "out" && "opacity-70",
                 )}
               >
-                <ProductThumb product={p} className="aspect-square h-auto w-full" />
+                {p.kind === "service" ? (
+                  <span className="flex aspect-square w-full items-center justify-center rounded-lg border bg-primary/5">
+                    <Wrench className="size-8 text-primary" />
+                  </span>
+                ) : (
+                  <ProductThumb product={p} className="aspect-square h-auto w-full" />
+                )}
                 <span className="line-clamp-2 text-sm leading-tight font-medium">{p.name}</span>
                 <span className="mt-auto flex items-end justify-between gap-1">
                   <span className="text-sm font-semibold text-primary">{formatGnf(p.salePrice)}</span>
+                  {p.kind === "service" && <span className="text-xs text-primary">Prestation</span>}
                   {p.trackStock && (
                     <span className={cn("text-xs", p.stockStatus === "out" ? "text-destructive" : p.stockStatus === "low" ? "text-amber-700" : "text-muted-foreground")}>
                       {p.stockStatus === "out" ? "Rupture" : `${qty(p.stock ?? 0)} ${p.unit?.symbol ?? ""}`}
@@ -542,6 +550,9 @@ function LineRow({ cart, line }: { cart: Cart; line: CartLine }) {
   const [price, setPrice] = useState(String(line.unitPrice));
   const unit = line.product?.unit;
   const step = 1;
+  const name = line.product?.name ?? line.service?.name ?? "Article retiré";
+  /** Prix de la fiche produit ou du catalogue des services. */
+  const catalogPrice = line.product?.salePrice ?? line.service?.price ?? line.unitPrice;
 
   useEffect(() => setQuantity(qty(line.quantity)), [line.quantity]);
 
@@ -561,7 +572,10 @@ function LineRow({ cart, line }: { cart: Cart; line: CartLine }) {
     <div className={cn("px-4 py-3", line.insufficientStock && "bg-destructive/5")}>
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">{line.product?.name ?? "Article retiré"}</p>
+          <p className="flex items-center gap-1.5 truncate text-sm font-medium">
+            {line.kind === "service" && <Wrench className="size-3.5 shrink-0 text-primary" aria-label="Prestation" />}
+            {name}
+          </p>
           <p className="text-xs text-muted-foreground">
             {hasPermission("sales.price_override") ? (
               <button type="button" className="underline decoration-dotted hover:text-foreground" onClick={() => setDialog("price")}>
@@ -579,6 +593,7 @@ function LineRow({ cart, line }: { cart: Cart; line: CartLine }) {
             </p>
           )}
           {line.product?.archived && <p className="mt-0.5 text-xs text-destructive">Article retiré de la vente : supprimez la ligne.</p>}
+          {line.service?.archived && <p className="mt-0.5 text-xs text-destructive">Prestation plus proposée : supprimez la ligne.</p>}
         </div>
         <div className="text-right">
           <p className="text-sm font-semibold">{formatGnf(line.gross - line.lineDiscount)}</p>
@@ -597,7 +612,7 @@ function LineRow({ cart, line }: { cart: Cart; line: CartLine }) {
           <Minus />
         </Button>
         <Input
-          aria-label={`Quantité : ${line.product?.name ?? ""}`}
+          aria-label={`Quantité : ${name}`}
           inputMode="decimal"
           className="h-8 w-16 text-center"
           value={quantity}
@@ -625,7 +640,7 @@ function LineRow({ cart, line }: { cart: Cart; line: CartLine }) {
 
       {dialog === "discount" && (
         <DiscountDialog
-          title={`Remise : ${line.product?.name ?? ""}`}
+          title={`Remise : ${name}`}
           base={line.gross}
           current={line.discount}
           onSave={(discount) => m.updateItem.mutateAsync({ cartId: cart.id, itemId: line.id, discount })}
@@ -637,7 +652,7 @@ function LineRow({ cart, line }: { cart: Cart; line: CartLine }) {
           <DialogContent>
             <DialogTitle>Modifier le prix</DialogTitle>
             <DialogDescription>
-              {line.product?.name} · prix de la fiche : {formatGnf(line.product?.salePrice ?? 0)}. La modification est enregistrée avec la vente.
+              {name} · prix {line.kind === "service" ? "du catalogue" : "de la fiche"} : {formatGnf(catalogPrice)}. La modification est enregistrée avec la vente.
             </DialogDescription>
             <form
               className="space-y-4"
@@ -651,8 +666,8 @@ function LineRow({ cart, line }: { cart: Cart; line: CartLine }) {
             >
               <Input autoFocus inputMode="numeric" aria-label="Nouveau prix unitaire" value={price} onChange={(e) => setPrice(e.target.value)} />
               <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={() => (setPrice(String(line.product?.salePrice ?? line.unitPrice)), void save({ unitPrice: line.product?.salePrice ?? line.unitPrice }), setDialog(null))}>
-                  Prix de la fiche
+                <Button type="button" variant="outline" onClick={() => (setPrice(String(catalogPrice)), void save({ unitPrice: catalogPrice }), setDialog(null))}>
+                  {line.kind === "service" ? "Prix du catalogue" : "Prix de la fiche"}
                 </Button>
                 <Button type="submit">Appliquer</Button>
               </div>
@@ -689,6 +704,23 @@ function SaleDoneDialog({ sale, onClose }: { sale: Sale; onClose: () => void }) 
           <p className="rounded-lg bg-warning/10 p-3 text-center text-sm text-amber-800">
             {formatGnf(sale.due)} à crédit, ajoutés à la créance de {sale.customer?.name}.
           </p>
+        )}
+        {sale.items.some((i) => i.serviceOrder) && (
+          <div className="rounded-lg bg-primary/5 p-3 text-sm">
+            <p className="font-medium">Prestations à réaliser (réglées par cette facture) :</p>
+            <ul className="mt-1 space-y-0.5">
+              {sale.items
+                .filter((i) => i.serviceOrder)
+                .map((i) => (
+                  <li key={i.id}>
+                    <Link to={`/services/prestations/${i.serviceOrder!.id}`} className="text-primary hover:underline" onClick={onClose}>
+                      {i.serviceOrder!.number}
+                    </Link>{" "}
+                    · {i.description}
+                  </li>
+                ))}
+            </ul>
+          </div>
         )}
         <div className="grid grid-cols-2 gap-2">
           <Button variant="outline" onClick={() => printSale(sale.id, "ticket")}>

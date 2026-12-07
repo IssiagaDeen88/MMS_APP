@@ -174,7 +174,19 @@ export interface Sale {
   customer: { id: string; name: string; phone: string | null } | null;
   seller: { id: string; fullName: string };
   cashRegister: string | null;
-  items: { id: string; description: string; reference: string | null; unit: string | null; quantity: number; returnedQuantity: number; unitPrice: number; discountAmount: number; lineTotal: number }[];
+  items: {
+    id: string;
+    description: string;
+    reference: string | null;
+    unit: string | null;
+    quantity: number;
+    returnedQuantity: number;
+    unitPrice: number;
+    discountAmount: number;
+    lineTotal: number;
+    /** Ligne de prestation : fiche de suivi créée à la validation. */
+    serviceOrder: { id: string; number: string; status: string } | null;
+  }[];
   subtotal: number;
   discountTotal: number;
   vatTotal: number;

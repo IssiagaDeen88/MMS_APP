@@ -1,9 +1,9 @@
 import { formatGnf } from "@micka/shared";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { CircleCheck, ReceiptText, ShoppingCart } from "lucide-react-native";
+import { CircleCheck, ReceiptText, ShoppingCart, Wrench } from "lucide-react-native";
 import { View } from "react-native";
 import { Text } from "@/components/text";
-import { InfoRow } from "@/components/lists";
+import { InfoRow, ListRow, SectionTitle } from "@/components/lists";
 import { Button, Card, Screen, styles } from "@/components/ui";
 import { useAuth } from "@/features/auth/auth-context";
 import { colors, space } from "@/lib/theme";
@@ -15,10 +15,17 @@ import { colors, space } from "@/lib/theme";
 export default function SaleDoneScreen() {
   const router = useRouter();
   const { hasPermission } = useAuth();
-  const p = useLocalSearchParams<{ id: string; number: string; total: string; due: string; change: string; customer: string }>();
+  const p = useLocalSearchParams<{ id: string; number: string; total: string; due: string; change: string; customer: string; services?: string }>();
   const total = Number(p.total) || 0;
   const due = Number(p.due) || 0;
   const change = Number(p.change) || 0;
+  const services = (p.services ?? "")
+    .split(",")
+    .filter(Boolean)
+    .map((s) => {
+      const [id, number] = s.split(":");
+      return { id: id!, number: number ?? "" };
+    });
 
   return (
     <Screen edges={[]}>
@@ -48,6 +55,21 @@ export default function SaleDoneScreen() {
         <InfoRow label="Encaissé" value={formatGnf(total - due)} />
         {due > 0 && <InfoRow label="À crédit (reste dû)" value={formatGnf(due)} strong danger />}
       </Card>
+
+      {services.length > 0 && (
+        <Card style={{ gap: space(2) }}>
+          <SectionTitle>Prestations à réaliser</SectionTitle>
+          <Text style={styles.hint}>Déjà réglées par la facture : suivez-les jusqu'à la livraison.</Text>
+          {services.map((s) => (
+            <ListRow
+              key={s.id}
+              title={`Prestation ${s.number}`}
+              leading={<Wrench size={18} color={colors.primary} />}
+              onPress={hasPermission("services.view") ? () => router.push({ pathname: "/prestations/[id]", params: { id: s.id } }) : undefined}
+            />
+          ))}
+        </Card>
+      )}
 
       <Button label="Nouvelle vente" icon={ShoppingCart} onPress={() => (router.canGoBack() ? router.back() : router.replace("/ventes/caisse"))} />
       {hasPermission("sales.view") && (

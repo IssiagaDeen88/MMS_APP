@@ -120,6 +120,9 @@ function CartView({
     const p = priced.lines[i]!;
     return {
       id: l.productId,
+      // Hors connexion : articles du stock seulement (les prestations passent par « Nouvelle prestation »).
+      kind: "product",
+      service: null,
       product: {
         id: l.productId,
         name: l.name,

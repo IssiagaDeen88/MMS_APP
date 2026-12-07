@@ -47,6 +47,9 @@ export interface RegisterOption {
 
 export interface CartLine {
   id: string;
+  /** Article du stock ou prestation (la prestation crée sa fiche de suivi à la validation). */
+  kind: "product" | "service";
+  service: { id: string; name: string; category: string | null; price: number; archived: boolean } | null;
   product: {
     id: string;
     name: string;
@@ -94,6 +97,8 @@ export interface Cart {
 
 export interface PosProduct {
   id: string;
+  /** Résultat de recherche : article ou prestation du catalogue des services. */
+  kind: "product" | "service";
   name: string;
   reference: string;
   barcode: string | null;
@@ -107,6 +112,11 @@ export interface PosProduct {
   /** Code-barres ou référence identique à la recherche. */
   exact: boolean;
 }
+
+/** Nom affiché d'une ligne du panier (article ou prestation). */
+export const lineName = (l: CartLine) => l.product?.name ?? l.service?.name ?? "Article supprimé";
+/** Ligne retirée de la vente (article archivé ou prestation désactivée). */
+export const lineArchived = (l: CartLine) => !!(l.product?.archived || l.service?.archived);
 
 export const cashKeys = {
   session: ["cash", "current"] as const,
@@ -163,8 +173,8 @@ export function useCartMutations() {
   const setCart = (cart: Cart) => qc.setQueryData(cashKeys.currentCart, cart);
   const m = <V>(fn: (v: V) => Promise<Cart>) => useMutation({ mutationFn: fn, onSuccess: setCart });
   return {
-    addItem: m(({ cartId, productId, quantity = 1 }: { cartId: string; productId: string; quantity?: number }) =>
-      api.request<Cart>(`/carts/${cartId}/items`, { method: "POST", body: { productId, quantity } }),
+    addItem: m(({ cartId, productId, serviceId, quantity = 1 }: { cartId: string; productId?: string; serviceId?: string; quantity?: number }) =>
+      api.request<Cart>(`/carts/${cartId}/items`, { method: "POST", body: { productId, serviceId, quantity } }),
     ),
     updateItem: m(({ cartId, itemId, ...body }: { cartId: string; itemId: string; quantity?: number; discount?: DiscountInput | null }) =>
       api.request<Cart>(`/carts/${cartId}/items/${itemId}`, { method: "PATCH", body }),
@@ -182,7 +192,7 @@ export function useCartMutations() {
       // Sans attendre : l'écran de confirmation s'affiche aussitôt, les listes se rechargent derrière
       // (sinon l'encaissement montrerait un instant « panier vide » avant de changer d'écran).
       onSuccess: () => {
-        for (const queryKey of [["carts"], ["cash"], ["sales"], ["pos"], ["products"], ["partners"], ["dashboard"]]) void qc.invalidateQueries({ queryKey });
+        for (const queryKey of [["carts"], ["cash"], ["sales"], ["pos"], ["products"], ["partners"], ["dashboard"], ["services"]]) void qc.invalidateQueries({ queryKey });
       },
     }),
   };

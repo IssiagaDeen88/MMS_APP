@@ -28,11 +28,20 @@ import { productSelect, toProduct } from "../products/products.service.js";
 
 type Db = Prisma.TransactionClient;
 
+/** Prestation d'une ligne de panier (panier mixte). */
+const serviceSelect = { id: true, name: true, price: true, isActive: true, category: { select: { name: true } } } satisfies Prisma.ServiceSelect;
+
+/** Désignation d'une ligne (produit ou prestation). */
+export const lineName = (item: { product: { name: string } | null; service: { name: string } | null }) => item.product?.name ?? item.service?.name ?? "Article";
+
 export const cartInclude = {
   customer: { select: { id: true, name: true, phone: true, balance: true, creditLimit: true, archivedAt: true } },
   items: {
     orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
-    include: { product: { select: { ...productSelect, unit: { select: { id: true, name: true, symbol: true, allowsDecimal: true } } } } },
+    include: {
+      product: { select: { ...productSelect, unit: { select: { id: true, name: true, symbol: true, allowsDecimal: true } } } },
+      service: { select: serviceSelect },
+    },
   },
 } satisfies Prisma.CartInclude;
 export type CartRow = Prisma.CartGetPayload<{ include: typeof cartInclude }>;
@@ -48,15 +57,19 @@ export async function companyPricing(db: Db, companyId: string) {
   return { vatEnabled: c.vatEnabled, vatRate: Number(c.vatRate), maxDiscountPct: Number(c.defaultMaxDiscountPct), allowNegativeStock: c.allowNegativeStock };
 }
 
+/** Prix du catalogue d'une ligne : prix de vente du produit ou tarif de la prestation. */
+export const catalogPrice = (item: CartRow["items"][number]): bigint | null => item.product?.salePrice ?? item.service?.price ?? null;
+
 /**
- * Prix repris de la fiche produit : une ligne dont le prix n'a pas été modifié à la main suit le prix
- * actuel du produit (mis à jour dans le panier).
+ * Prix repris de la fiche produit (ou du catalogue des services) : une ligne dont le prix n'a pas été
+ * modifié à la main suit le prix actuel (mis à jour dans le panier).
  */
 async function refreshPrices(db: Db, cart: CartRow) {
   for (const item of cart.items) {
-    if (!item.priceOverridden && item.product && item.unitPrice !== item.product.salePrice) {
-      await db.cartItem.update({ where: { id: item.id }, data: { unitPrice: item.product.salePrice } });
-      item.unitPrice = item.product.salePrice;
+    const price = catalogPrice(item);
+    if (!item.priceOverridden && price !== null && item.unitPrice !== price) {
+      await db.cartItem.update({ where: { id: item.id }, data: { unitPrice: price } });
+      item.unitPrice = price;
     }
   }
 }
@@ -93,6 +106,9 @@ export async function toCartDto(db: Db, auth: AuthContext, cart: CartRow) {
     const available = product?.trackStock ? product.stock.quantity : null;
     return {
       id: item.id,
+      /** product : article du stock ; service : prestation (pas de stock, fiche de prestation créée à la vente). */
+      kind: item.serviceId ? ("service" as const) : ("product" as const),
+      service: item.service && { id: item.service.id, name: item.service.name, category: item.service.category?.name ?? null, price: Number(item.service.price), archived: !item.service.isActive },
       product: product && {
         id: product.id,
         name: product.name,
@@ -156,7 +172,8 @@ export async function toCartDto(db: Db, auth: AuthContext, cart: CartRow) {
     },
     warnings: {
       insufficientStock: lines.some((l) => l.insufficientStock),
-      unavailableProducts: lines.some((l) => !l.product || l.product.archived),
+      /** Produit ou prestation qui n'est plus proposé. */
+      unavailableProducts: lines.some((l) => (l.kind === "service" ? !l.service || l.service.archived : !l.product || l.product.archived)),
     },
     priced,
   };
@@ -306,7 +323,7 @@ export async function abandonCart(auth: AuthContext, id: string, meta: RequestMe
           action: "sale.cart_abandon",
           entityType: "Cart",
           entityId: id,
-          after: { lignes: dto.totals.linesCount, total: dto.totals.total, articles: dto.lines.slice(0, 10).map((l) => `${l.quantity} × ${l.product?.name ?? "?"}`) },
+          after: { lignes: dto.totals.linesCount, total: dto.totals.total, articles: dto.lines.slice(0, 10).map((l) => `${l.quantity} × ${l.product?.name ?? l.service?.name ?? "?"}`) },
           meta,
         },
         tx,
@@ -333,19 +350,38 @@ function assertQuantity(product: { name: string; unit: { allowsDecimal: boolean;
   }
 }
 
-/** Ajout d'un article (scanné deux fois : la quantité augmente). */
+async function assertOffered(tx: Db, auth: AuthContext, serviceId: string) {
+  const service = await tx.service.findFirst({ where: { id: serviceId, companyId: auth.companyId }, select: { name: true, isActive: true, price: true } });
+  if (!service) throw new HttpError(404, "SERVICE_NOT_FOUND", "Service introuvable.");
+  if (!service.isActive) throw new HttpError(409, "SERVICE_INACTIVE", `Le service « ${service.name} » n'est plus proposé.`);
+  return service;
+}
+
+/** Une prestation se compte en unités entières. */
+function assertServiceQuantity(name: string, quantity: number) {
+  if (!Number.isInteger(quantity)) throw new HttpError(400, "INVALID_QUANTITY", `« ${name} » se compte en unités entières : pas de décimales.`);
+}
+
+/** Ajout d'un article ou d'une prestation (scanné ou choisi deux fois : la quantité augmente). */
 export async function addItem(auth: AuthContext, id: string, rawInput: unknown) {
   const input = addCartItemSchema.parse(rawInput);
   return mutateCart(auth, id, async (tx, cart) => {
-    const product = await assertSellable(tx, auth, input.productId);
+    const sortOrder = cart.items.reduce((m, i) => Math.max(m, i.sortOrder), 0) + 1;
+    if (input.serviceId) {
+      const service = await assertOffered(tx, auth, input.serviceId);
+      const existing = cart.items.find((i) => i.serviceId === input.serviceId);
+      const quantity = (existing ? Number(existing.quantity) : 0) + input.quantity;
+      assertServiceQuantity(service.name, quantity);
+      if (existing) await tx.cartItem.update({ where: { id: existing.id }, data: { quantity } });
+      else await tx.cartItem.create({ data: { cartId: id, serviceId: input.serviceId, quantity, unitPrice: service.price, sortOrder } });
+      return;
+    }
+    const product = await assertSellable(tx, auth, input.productId!);
     const existing = cart.items.find((i) => i.productId === input.productId);
     const quantity = Math.round(((existing ? Number(existing.quantity) : 0) + input.quantity) * 1000) / 1000;
     assertQuantity(product, quantity);
     if (existing) await tx.cartItem.update({ where: { id: existing.id }, data: { quantity } });
-    else {
-      const sortOrder = cart.items.reduce((m, i) => Math.max(m, i.sortOrder), 0) + 1;
-      await tx.cartItem.create({ data: { cartId: id, productId: input.productId, quantity, unitPrice: product.salePrice, sortOrder } });
-    }
+    else await tx.cartItem.create({ data: { cartId: id, productId: input.productId, quantity, unitPrice: product.salePrice, sortOrder } });
   });
 }
 
@@ -357,10 +393,12 @@ export async function updateItem(auth: AuthContext, id: string, itemId: string, 
     const data: Prisma.CartItemUpdateInput = {};
     if (input.quantity !== undefined) {
       if (item.productId) assertQuantity(await assertSellable(tx, auth, item.productId), input.quantity);
+      if (item.serviceId) assertServiceQuantity((await assertOffered(tx, auth, item.serviceId)).name, input.quantity);
       data.quantity = input.quantity;
     }
     if (input.unitPrice !== undefined) {
-      const catalog = item.product ? Number(item.product.salePrice) : null;
+      const price = catalogPrice(item);
+      const catalog = price === null ? null : Number(price);
       if (input.unitPrice === catalog) {
         data.unitPrice = BigInt(input.unitPrice);
         data.priceOverridden = false;
@@ -458,9 +496,18 @@ export async function approveDiscount(auth: AuthContext, id: string, rawInput: u
 // Recherche d'articles pour la caisse
 // ---------------------------------------------------------------------------
 
-/** Nom, référence ou code-barres ; un code-barres ou une référence exacte passe en premier. */
+/**
+ * Nom, référence ou code-barres ; un code-barres ou une référence exacte passe en premier.
+ * Les prestations du catalogue (nom, catégorie) suivent les produits (kind « service », panier mixte).
+ */
 export async function searchProducts(auth: AuthContext, rawQuery: unknown) {
   const { q } = posProductSearchSchema.parse(rawQuery);
+  const services = await prisma.service.findMany({
+    where: { companyId: auth.companyId, isActive: true, OR: [{ name: { contains: q, mode: "insensitive" } }, { category: { name: { contains: q, mode: "insensitive" } } }] },
+    select: serviceSelect,
+    orderBy: { name: "asc" },
+    take: 10,
+  });
   const rows = await prisma.product.findMany({
     where: {
       companyId: auth.companyId,
@@ -478,9 +525,10 @@ export async function searchProducts(auth: AuthContext, rawQuery: unknown) {
     take: 30,
   });
   const lower = q.toLowerCase();
-  return rows
+  const products = rows
     .map(toProduct)
     .map((p) => ({
+      kind: "product" as const,
       id: p.id,
       name: p.name,
       reference: p.reference,
@@ -496,4 +544,22 @@ export async function searchProducts(auth: AuthContext, rawQuery: unknown) {
     }))
     .sort((a, b) => Number(b.exact) - Number(a.exact))
     .slice(0, 20);
+  return [
+    ...products,
+    ...services.map((s) => ({
+      kind: "service" as const,
+      id: s.id,
+      name: s.name,
+      reference: "",
+      barcode: null,
+      imageUrl: null,
+      salePrice: Number(s.price),
+      unit: null,
+      category: s.category?.name ?? null,
+      trackStock: false,
+      stock: null,
+      stockStatus: "untracked" as const,
+      exact: false,
+    })),
+  ];
 }

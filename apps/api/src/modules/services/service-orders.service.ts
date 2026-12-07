@@ -35,6 +35,9 @@ import { getReceipt } from "../sales/receipts.service.js";
  * - Livraison : le reste dû doit être payé, sauf pour un client identifié et un utilisateur ayant le droit
  *   de vendre à crédit : le reste dû passe alors en créance du client, dans la limite de son plafond.
  * - Annulation : motif obligatoire ; les acomptes sont remboursés depuis la caisse ouverte.
+ * - Prestation vendue en caisse (panier mixte) : créée à la validation de la vente, déjà réglée par la facture
+ *   (paiement ou crédit de la vente). Prix, client, encaissement et annulation passent par la vente
+ *   (annulation de la vente ou retour) ; la fiche sert au suivi : attribution, étapes, livraison.
  * - Périmètre « ses propres données » : prestations attribuées à l'utilisateur ou créées par lui.
  */
 
@@ -84,6 +87,86 @@ function computeTotal(price: number, discount: number) {
 // ---------------------------------------------------------------------------
 // Enregistrement et modification
 // ---------------------------------------------------------------------------
+
+/** Ligne de prestation d'une vente validée en caisse (panier mixte). */
+export interface SoldServiceLine {
+  saleId: string;
+  saleNumber: string;
+  saleItemId: string;
+  branchId: string;
+  serviceId: string;
+  serviceName: string;
+  quantity: number;
+  customer: { id: string; name: string } | null;
+  /** Montant brut de la ligne, remises (ligne et part de la remise globale), net facturé. */
+  gross: number;
+  discount: number;
+  net: number;
+}
+
+/**
+ * Fiche de prestation d'une ligne vendue en caisse, dans la transaction de la vente : « En attente »,
+ * réglée par la facture (payé = total), à attribuer puis suivre jusqu'à la livraison.
+ */
+export async function createOrderForSaleLine(tx: Tx, auth: AuthContext, line: SoldServiceLine): Promise<{ id: string; number: string }> {
+  const number = await nextDocumentNumber(tx, auth.companyId, "SERVICE_ORDER");
+  const order = await tx.serviceOrder.create({
+    data: {
+      companyId: auth.companyId,
+      branchId: line.branchId,
+      number,
+      serviceId: line.serviceId,
+      customerId: line.customer?.id ?? null,
+      saleItemId: line.saleItemId,
+      description: line.quantity > 1 ? `Quantité : ${line.quantity}` : null,
+      price: BigInt(line.gross),
+      discount: BigInt(line.discount),
+      total: BigInt(line.net),
+      paidAmount: BigInt(line.net),
+      createdById: auth.userId,
+      statusHistory: { create: { fromStatus: null, toStatus: "PENDING", note: `Vendue en caisse (facture ${line.saleNumber})`, changedById: auth.userId } },
+    },
+    select: { id: true },
+  });
+  await writeAudit(
+    {
+      companyId: auth.companyId,
+      userId: auth.userId,
+      action: "service_order.create",
+      entityType: "ServiceOrder",
+      entityId: order.id,
+      after: { numero: number, service: line.serviceName, client: line.customer?.name ?? null, total: line.net, facture: line.saleNumber },
+    },
+    tx,
+  );
+  await notify(tx, {
+    companyId: auth.companyId,
+    type: "service_order",
+    title: `Nouvelle prestation ${number} : ${line.serviceName}`,
+    body: `Vendue en caisse (facture ${line.saleNumber}) : à attribuer à un employé${line.customer ? ` (client : ${line.customer.name})` : ""}.`,
+    link: `/services/prestations/${order.id}`,
+    to: { permission: "services.assign" },
+    excludeUserId: auth.userId,
+  });
+  return { id: order.id, number };
+}
+
+/**
+ * Vente annulée ou ligne de prestation entièrement retournée : ses fiches encore ouvertes sont annulées
+ * (l'argent est rendu par la vente : rien à rembourser ici). Une prestation déjà livrée reste livrée.
+ */
+export async function cancelOrdersOfSaleItems(tx: Tx, auth: AuthContext, saleItemIds: string[], reason: string) {
+  if (saleItemIds.length === 0) return;
+  const orders = await tx.serviceOrder.findMany({ where: { saleItemId: { in: saleItemIds }, status: { in: ["PENDING", "IN_PROGRESS", "DONE"] } }, select: { id: true, status: true, number: true } });
+  const now = new Date();
+  for (const o of orders) {
+    await tx.serviceOrder.update({ where: { id: o.id }, data: { status: "CANCELLED", paidAmount: 0n, cancelledAt: now, cancelledById: auth.userId, cancelReason: reason } });
+    await tx.serviceOrderStatusHistory.create({ data: { serviceOrderId: o.id, fromStatus: o.status, toStatus: "CANCELLED", note: reason, changedById: auth.userId } });
+    await writeAudit({ companyId: auth.companyId, userId: auth.userId, action: "service_order.cancel", entityType: "ServiceOrder", entityId: o.id, before: { statut: o.status }, after: { numero: o.number, motif: reason } }, tx);
+  }
+}
+
+const SOLD_IN_CART = () => new HttpError(409, "SOLD_IN_CART", "Prestation vendue en caisse : le prix et le client se gèrent sur la vente (annulation ou retour).");
 
 /** Prestation créée hors ligne : identifiant de l'opération (anti-doublon) et moment réel de la demande. */
 export interface OfflineCreation {
@@ -168,6 +251,7 @@ export async function updateServiceOrder(auth: AuthContext, id: string, rawInput
   await prisma.$transaction(async (tx) => {
     const order = await lockOrder(tx, auth, id);
     if (!isOpen(order.status)) throw new HttpError(409, "SERVICE_CLOSED", "Une prestation livrée ou annulée ne peut plus être modifiée.");
+    if (order.saleItemId && (input.price !== undefined || input.discount !== undefined || (input.customerId !== undefined && input.customerId !== order.customerId))) throw SOLD_IN_CART();
     const data: Prisma.ServiceOrderUpdateInput = {};
     if (input.customerId !== undefined && input.customerId !== order.customerId) {
       if (input.customerId === null && order.paidAmount > 0n) throw new HttpError(409, "HAS_PAYMENTS", "Des acomptes ont été versés : le client ne peut plus être retiré.");
@@ -394,6 +478,7 @@ export async function cancelServiceOrder(auth: AuthContext, id: string, rawInput
     const order = await lockOrder(tx, auth, id);
     if (order.status === "CANCELLED") throw new HttpError(409, "SERVICE_CANCELLED", "Cette prestation est déjà annulée.");
     if (order.status === "DELIVERED") throw new HttpError(409, "SERVICE_DELIVERED", "Une prestation livrée ne peut plus être annulée.");
+    if (order.saleItemId) throw new HttpError(409, "SOLD_IN_CART", "Prestation vendue en caisse : annulez la vente ou faites un retour de cette ligne.");
 
     const paid = Number(order.paidAmount);
     let refundMethod: string | null = null;
@@ -455,6 +540,7 @@ const detailInclude = {
   assignedTo: { select: { id: true, fullName: true } },
   statusHistory: { orderBy: { changedAt: "asc" } },
   payments: { orderBy: { createdAt: "asc" } },
+  saleItem: { select: { sale: { select: { id: true, number: true } } } },
 } satisfies Prisma.ServiceOrderInclude;
 
 export async function getServiceOrder(auth: AuthContext, id: string) {
@@ -492,6 +578,8 @@ export async function getServiceOrder(auth: AuthContext, id: string) {
     createdAt: o.createdAt,
     createdBy: name.get(o.createdById) ?? "—",
     cancellation: o.cancelledAt ? { at: o.cancelledAt, by: name.get(o.cancelledById ?? "") ?? "—", reason: o.cancelReason } : null,
+    /** Prestation vendue en caisse : facture qui la règle (prix, client et annulation s'y gèrent). */
+    sale: o.saleItem?.sale ?? null,
     history: o.statusHistory.map((h) => ({
       id: h.id,
       from: h.fromStatus,
@@ -515,8 +603,10 @@ export async function getServiceOrder(auth: AuthContext, id: string) {
     nextStatuses: has("services.update") ? SERVICE_STATUS_TRANSITIONS[o.status] : [],
     canEdit: open && has("services.update"),
     canAssign: open && has("services.assign"),
-    canPay: o.status !== "CANCELLED" && due > 0 && has("cash.collect"),
-    canCancel: open && has("services.cancel"),
+    /** Prix, remise et client modifiables (pas pour une prestation vendue en caisse : ils suivent la facture). */
+    canEditPrice: open && has("services.update") && !o.saleItemId,
+    canPay: o.status !== "CANCELLED" && due > 0 && has("cash.collect") && !o.saleItemId,
+    canCancel: open && has("services.cancel") && !o.saleItemId,
     /** Livraison à crédit possible (sinon, le solde doit être encaissé avant). */
     canDeliverOnCredit: !!o.customerId && has("sales.credit"),
     company,

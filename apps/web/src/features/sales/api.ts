@@ -61,6 +61,9 @@ export interface RegisterOption {
 
 export interface CartLine {
   id: string;
+  /** product : article du stock ; service : prestation (panier mixte, fiche de prestation créée à la vente). */
+  kind: "product" | "service";
+  service: { id: string; name: string; category: string | null; price: number; archived: boolean } | null;
   product: {
     id: string;
     name: string;
@@ -119,7 +122,9 @@ export interface CartSummary {
   updatedAt: string;
 }
 
+/** Résultat de la recherche caisse : produit, ou prestation du catalogue (kind « service »). */
 export interface PosProduct {
+  kind: "product" | "service";
   id: string;
   name: string;
   reference: string;
@@ -179,6 +184,9 @@ export interface Sale {
   items: {
     id: string;
     productId: string | null;
+    serviceId: string | null;
+    /** Prestation vendue : sa fiche de suivi. */
+    serviceOrder: { id: string; number: string; status: string } | null;
     reference: string | null;
     description: string;
     unit: string | null;
@@ -418,8 +426,9 @@ export function useCartMutations() {
   };
   const m = <V,>(fn: (v: V) => Promise<Cart>) => useMutation({ mutationFn: fn, onSuccess: setCart });
   return {
-    addItem: m(({ cartId, productId, quantity = 1 }: { cartId: string; productId: string; quantity?: number }) =>
-      api.request<Cart>(`/carts/${cartId}/items`, { method: "POST", body: { productId, quantity } }),
+    /** Un produit (productId) ou une prestation (serviceId). */
+    addItem: m(({ cartId, productId, serviceId, quantity = 1 }: { cartId: string; productId?: string; serviceId?: string; quantity?: number }) =>
+      api.request<Cart>(`/carts/${cartId}/items`, { method: "POST", body: { productId, serviceId, quantity } }),
     ),
     updateItem: m(({ cartId, itemId, ...body }: { cartId: string; itemId: string; quantity?: number; unitPrice?: number; discount?: DiscountInput | null }) =>
       api.request<Cart>(`/carts/${cartId}/items/${itemId}`, { method: "PATCH", body }),

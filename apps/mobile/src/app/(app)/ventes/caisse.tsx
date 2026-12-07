@@ -8,7 +8,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { InfoRow } from "@/components/lists";
 import { Button, Card, ErrorBanner, styles } from "@/components/ui";
 import { useAuth } from "@/features/auth/auth-context";
-import { useCartMutations, useCurrentCart, useCurrentSessionInfo, formatQty, searchPos, type Cart, type CartLine, type PosProduct } from "@/features/sales/api";
+import { useCartMutations, useCurrentCart, useCurrentSessionInfo, formatQty, lineArchived, lineName, searchPos, type Cart, type CartLine, type PosProduct } from "@/features/sales/api";
 import { ApprovalSheet, CustomerPickerSheet, DiscountSheet, LineSheet, ProductPickerSheet } from "@/features/sales/cart-sheets";
 import { OpenSessionCard } from "@/features/sales/open-session";
 import { OfflineCashier } from "@/features/sales/offline-cashier";
@@ -104,8 +104,8 @@ function CartView({ cart, sessionLabel, refreshing, onRefresh }: { cart: Cart; s
   const sheetLine = sheet.kind === "line" ? lineOf(sheet.lineId) : null;
   const discountLine = sheet.kind === "lineDiscount" ? lineOf(sheet.lineId) : null;
 
-  const add = async (p: Pick<PosProduct, "id">) => {
-    await m.addItem.mutateAsync({ cartId: cart.id, productId: p.id });
+  const add = async (p: Pick<PosProduct, "id" | "kind">) => {
+    await m.addItem.mutateAsync({ cartId: cart.id, ...(p.kind === "service" ? { serviceId: p.id } : { productId: p.id }) });
   };
 
   /** Code scanné : article identique (code-barres ou référence) ou résultat unique ajouté directement, sinon la liste. */
@@ -295,7 +295,7 @@ function LineRow({ line, onPress }: { line: CartLine; onPress: () => void }) {
       style={({ pressed }) => [
         styles.card,
         { flexDirection: "row", alignItems: "center", gap: space(3), padding: space(3) },
-        line.insufficientStock || line.product?.archived ? { borderColor: colors.destructive, backgroundColor: colors.destructiveSoft } : null,
+        line.insufficientStock || lineArchived(line) ? { borderColor: colors.destructive, backgroundColor: colors.destructiveSoft } : null,
         pressed && { backgroundColor: colors.muted },
       ]}
     >
@@ -304,14 +304,15 @@ function LineRow({ line, onPress }: { line: CartLine; onPress: () => void }) {
       </View>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={{ fontSize: 15, fontWeight: "600", color: colors.foreground }} numberOfLines={2}>
-          {line.product?.name ?? "Article supprimé"}
+          {lineName(line)}
         </Text>
         <Text style={styles.hint}>
+          {line.kind === "service" ? "Prestation · " : ""}
           {formatQty(line.quantity)}
           {unit ? ` ${unit}` : ""} × {formatGnf(line.unitPrice)}
           {line.lineDiscount > 0 ? ` · remise ${formatGnf(line.lineDiscount)}` : ""}
         </Text>
-        {line.product?.archived ? (
+        {lineArchived(line) ? (
           <Text style={[styles.hint, { color: colors.destructive }]}>N'est plus en vente</Text>
         ) : line.insufficientStock ? (
           <Text style={[styles.hint, { color: colors.destructive }]}>Stock insuffisant ({formatQty(line.available ?? 0)} disponible)</Text>

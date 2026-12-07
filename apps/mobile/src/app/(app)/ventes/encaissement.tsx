@@ -141,7 +141,10 @@ function PaymentForm({ cart, methods }: { cart: Cart; methods: SessionMethod[] }
       // La caisse reste en dessous : « Nouvelle vente » y revient.
       router.replace({
         pathname: "/ventes/validee",
-        params: { id: sale.id, number: sale.number, total: String(sale.total), due: String(sale.due), change: String(change), customer: sale.customer?.name ?? "" },
+        params: { id: sale.id, number: sale.number, total: String(sale.total), due: String(sale.due), change: String(change), customer: sale.customer?.name ?? "",
+          // Prestations vendues : n° des fiches de suivi créées (« id:numéro », séparés par des virgules).
+          services: sale.items.flatMap((i) => (i.serviceOrder ? [`${i.serviceOrder.id}:${i.serviceOrder.number}`] : [])).join(","),
+        },
       });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "La vente n'a pas pu être enregistrée.");

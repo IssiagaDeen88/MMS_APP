@@ -7,7 +7,7 @@ import { toPage, toSkipTake } from "../../lib/pagination.js";
 import { prisma } from "../../lib/prisma.js";
 import { TX_OPTIONS } from "../../lib/transaction.js";
 import type { AuthContext } from "../../types/express.js";
-import { cartInclude, lockCart, lockUserCarts, setAsideOpenCarts, toCartDto } from "./cart.service.js";
+import { cartInclude, lineName, lockCart, lockUserCarts, setAsideOpenCarts, toCartDto } from "./cart.service.js";
 
 /**
  * Devis / facture proforma (section 4.2) : le panier est enregistré comme devis (DEV-…), imprimé,
@@ -40,7 +40,9 @@ export async function createQuoteFromCart(auth: AuthContext, cartId: string, raw
     const cart = await lockCart(tx, auth, cartId);
     if (cart.status !== "OPEN" && cart.status !== "ON_HOLD") throw new HttpError(409, "CART_CLOSED", "Ce panier n'est plus modifiable.");
     if (cart.items.length === 0) throw new HttpError(400, "CART_EMPTY", "Le panier est vide.");
-    if (cart.items.some((i) => !i.product || i.product.archivedAt)) throw new HttpError(409, "PRODUCT_ARCHIVED", "Retirez du panier les articles qui ne sont plus en vente.");
+    if (cart.items.some((i) => (i.serviceId ? !i.service?.isActive : !i.product || i.product.archivedAt))) {
+      throw new HttpError(409, "PRODUCT_ARCHIVED", "Retirez du panier les articles ou prestations qui ne sont plus proposés.");
+    }
     const dto = await toCartDto(tx, auth, cart);
     if (dto.discount.needsApproval) {
       throw new HttpError(403, "DISCOUNT_APPROVAL_REQUIRED", `Remise de ${dto.discount.pct} % au-delà du plafond de ${dto.discount.maxPct} % : un responsable doit l'autoriser.`);
@@ -63,7 +65,8 @@ export async function createQuoteFromCart(auth: AuthContext, cartId: string, raw
         items: {
           create: cart.items.map((item, i) => ({
             productId: item.productId,
-            description: item.product!.name,
+            serviceId: item.serviceId,
+            description: lineName(item),
             quantity: item.quantity,
             unitPrice: item.unitPrice,
             discountAmount: BigInt(dto.priced.lines[i]!.lineDiscount + dto.priced.lines[i]!.globalShare),
@@ -192,7 +195,14 @@ export async function convertQuote(auth: AuthContext, id: string, meta: RequestM
     const products = new Map(
       (await tx.product.findMany({ where: { id: { in: q.items.map((i) => i.productId).filter((v): v is string => !!v) } }, select: { id: true, name: true, salePrice: true, archivedAt: true, isActive: true } })).map((p) => [p.id, p]),
     );
+    const services = new Map(
+      (await tx.service.findMany({ where: { id: { in: q.items.map((i) => i.serviceId).filter((v): v is string => !!v) } }, select: { id: true, isActive: true } })).map((s) => [s.id, s]),
+    );
     for (const item of q.items) {
+      if (item.serviceId) {
+        if (!services.get(item.serviceId)?.isActive) throw new HttpError(409, "SERVICE_INACTIVE", `« ${item.description} » n'est plus proposé : le devis ne peut pas être transformé.`);
+        continue;
+      }
       const p = item.productId ? products.get(item.productId) : undefined;
       if (!p || p.archivedAt || !p.isActive) throw new HttpError(409, "PRODUCT_ARCHIVED", `« ${item.description} » n'est plus en vente : le devis ne peut pas être transformé.`);
     }
@@ -215,6 +225,7 @@ export async function convertQuote(auth: AuthContext, id: string, meta: RequestM
         items: {
           create: q.items.map((item, i) => ({
             productId: item.productId,
+            serviceId: item.serviceId,
             quantity: item.quantity,
             unitPrice: item.unitPrice,
             // Le prix du devis s'applique et reste figé, même si la fiche produit change ensuite.

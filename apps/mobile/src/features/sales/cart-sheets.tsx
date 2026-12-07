@@ -1,5 +1,5 @@
 import { formatGnf, type DiscountInput } from "@micka/shared";
-import { Minus, Package, Plus, Trash2, UserPlus, UserRound, Users } from "lucide-react-native";
+import { Minus, Package, Plus, Trash2, UserPlus, UserRound, Users, Wrench } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, FlatList, Image, Pressable, View } from "react-native";
 import { Text, TextInput } from "@/components/text";
@@ -12,7 +12,7 @@ import { productImageUri, useCreateCustomer, useCustomers, type Customer } from 
 import { ApiError } from "@/lib/api-client";
 import { colors, radius, space } from "@/lib/theme";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
-import { formatQty, usePosSearch, type CartLine, type PosProduct } from "./api";
+import { formatQty, lineName, usePosSearch, type CartLine, type PosProduct } from "./api";
 
 const errorText = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
 
@@ -59,21 +59,27 @@ export function ProductPickerSheet({ visible, initialQuery, onClose, onPick }: {
         contentContainerStyle={{ gap: space(2), paddingBottom: space(4) }}
         renderItem={({ item: p }) => {
           const uri = productImageUri(p.imageUrl);
-          const stock =
-            p.stock === null ? "Stock non suivi" : p.stockStatus === "out" ? "En rupture" : `Stock : ${formatQty(p.stock)}${p.unit ? ` ${p.unit.symbol}` : ""}`;
+          const service = p.kind === "service";
+          const stock = service
+            ? "Prestation"
+            : p.stock === null
+              ? "Stock non suivi"
+              : p.stockStatus === "out"
+                ? "En rupture"
+                : `Stock : ${formatQty(p.stock)}${p.unit ? ` ${p.unit.symbol}` : ""}`;
           return (
             <ListRow
               title={p.name}
               subtitle={[p.reference, p.category].filter(Boolean).join(" · ")}
               right={formatGnf(p.salePrice)}
               rightHint={adding === p.id ? <ActivityIndicator color={colors.primary} /> : undefined}
-              badge={<Badge label={stock} tone={STOCK_TONE[p.stockStatus]} />}
+              badge={<Badge label={stock} tone={service ? "muted" : STOCK_TONE[p.stockStatus]} />}
               leading={
                 uri ? (
                   <Image source={{ uri }} style={{ width: 44, height: 44, borderRadius: radius.sm, backgroundColor: colors.muted }} />
                 ) : (
                   <View style={{ width: 44, height: 44, borderRadius: radius.sm, backgroundColor: colors.secondary, alignItems: "center", justifyContent: "center" }}>
-                    <Package size={20} color={colors.primary} />
+                    {service ? <Wrench size={20} color={colors.primary} /> : <Package size={20} color={colors.primary} />}
                   </View>
                 )
               }
@@ -352,7 +358,7 @@ export function LineSheet({
   };
 
   return (
-    <Sheet visible={!!line} title={line?.product?.name ?? "Article"} subtitle={line ? `${formatGnf(line.unitPrice)} l'unité` : undefined} onClose={onClose}>
+    <Sheet visible={!!line} title={line ? lineName(line) : "Article"} subtitle={line ? `${formatGnf(line.unitPrice)} l'unité` : undefined} onClose={onClose}>
       <ErrorBanner message={error} />
       <View style={{ gap: space(1.5) }}>
         <Text style={styles.label}>Quantité{unit ? ` (${unit})` : ""}</Text>

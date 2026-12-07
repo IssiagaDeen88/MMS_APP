@@ -56,10 +56,17 @@ export const discountInputSchema = z.discriminatedUnion("type", [
 ]);
 export type DiscountInput = z.infer<typeof discountInputSchema>;
 
-export const addCartItemSchema = z.object({
-  productId: idSchema,
-  quantity: quantitySchema("La quantité").refine((q) => q > 0, { error: "La quantité doit être supérieure à 0." }).default(1),
-});
+/**
+ * Ligne de panier : un produit OU une prestation (panier mixte, section 4.2).
+ * À la validation de la vente, chaque ligne de prestation crée sa fiche de prestation, déjà réglée par la facture.
+ */
+export const addCartItemSchema = z
+  .object({
+    productId: idSchema.optional(),
+    serviceId: idSchema.optional(),
+    quantity: quantitySchema("La quantité").refine((q) => q > 0, { error: "La quantité doit être supérieure à 0." }).default(1),
+  })
+  .refine((v) => !!v.productId !== !!v.serviceId, { error: "Choisissez un produit ou une prestation." });
 
 export const updateCartItemSchema = z.object({
   quantity: quantitySchema("La quantité").refine((q) => q > 0, { error: "La quantité doit être supérieure à 0." }).optional(),

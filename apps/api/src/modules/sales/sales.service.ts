@@ -11,14 +11,16 @@ import { recordStockMovement } from "../../lib/stock.js";
 import type { AuthContext } from "../../types/express.js";
 import { findOpenSession } from "../cash/cash-sessions.service.js";
 import { formatAmount } from "../partners/partners.shared.js";
-import { lockCart, toCartDto, type CartRow } from "./cart.service.js";
+import { createOrderForSaleLine } from "../services/service-orders.service.js";
+import { catalogPrice, lineName, lockCart, toCartDto, type CartRow } from "./cart.service.js";
 
 type CheckoutParsed = ReturnType<typeof checkoutSchema.parse>;
 
 /**
  * Validation d'une vente (section 4.2), en TOUT OU RIEN dans une seule transaction :
  *   facture numérotée sans trou → lignes au prix et coût figés → sorties de stock (CUMP) →
- *   paiements rattachés à la session de caisse → reste dû au registre des soldes du client.
+ *   fiches des prestations vendues (panier mixte) → paiements rattachés à la session de caisse →
+ *   reste dû au registre des soldes du client.
  * Le stock et les plafonds sont revérifiés sous verrou au moment de la validation.
  * Double clic / réseau instable : un panier ne peut donner qu'une vente (la 2e demande renvoie la 1re).
  */
@@ -59,18 +61,21 @@ export async function checkoutCart(tx: Prisma.TransactionClient, auth: AuthConte
   const session = offline ? { id: offline.sessionId } : await findOpenSession(tx, auth);
   if (!session) throw new HttpError(409, "NO_CASH_SESSION", "Ouvrez une session de caisse avant d'enregistrer une vente.");
 
-  // Prix à jour (fiche produit), produits encore en vente, prix modifiés autorisés.
+  // Prix à jour (fiche produit ou catalogue des services), articles encore proposés, prix modifiés autorisés.
   for (const item of cart.items) {
-    if (!item.product || item.product.archivedAt || !item.product.isActive) {
+    if (item.serviceId) {
+      if (!item.service || !item.service.isActive) throw new HttpError(409, "SERVICE_INACTIVE", `« ${lineName(item)} » n'est plus proposé : retirez-le du panier.`);
+    } else if (!item.product || item.product.archivedAt || !item.product.isActive) {
       throw new HttpError(409, "PRODUCT_ARCHIVED", `« ${item.product?.name ?? "Article"} » n'est plus en vente : retirez-le du panier.`);
     }
     // Prix d'un devis : accordés au moment du devis, ils ne demandent pas le droit de modifier les prix.
     if (item.priceOverridden && !cart.quoteId && !offline?.pricesInForce.has(item.id) && !auth.permissions.has("sales.price_override")) {
-      throw new HttpError(403, "PRICE_OVERRIDE_FORBIDDEN", `Le prix de « ${item.product.name} » a été modifié : vous n'avez pas ce droit.`);
+      throw new HttpError(403, "PRICE_OVERRIDE_FORBIDDEN", `Le prix de « ${lineName(item)} » a été modifié : vous n'avez pas ce droit.`);
     }
-    if (!item.priceOverridden && item.unitPrice !== item.product.salePrice) {
-      await tx.cartItem.update({ where: { id: item.id }, data: { unitPrice: item.product.salePrice } });
-      item.unitPrice = item.product.salePrice;
+    const price = catalogPrice(item)!;
+    if (!item.priceOverridden && item.unitPrice !== price) {
+      await tx.cartItem.update({ where: { id: item.id }, data: { unitPrice: price } });
+      item.unitPrice = price;
     }
   }
   const dto = await toCartDto(tx, auth, cart);
@@ -157,9 +162,40 @@ export async function checkoutCart(tx: Prisma.TransactionClient, auth: AuthConte
   // Lignes et sorties de stock (coût figé au CUMP du moment, pour les marges).
   let costTotal = 0;
   for (const [index, item] of cart.items.entries()) {
-    const product = item.product!;
     const line = priced.lines[index]!;
     const quantity = Number(item.quantity);
+    // Prestation : pas de stock ni de coût d'achat ; sa fiche de prestation est créée, réglée par cette facture.
+    if (item.service) {
+      const saleItem = await tx.saleItem.create({
+        data: {
+          saleId: sale.id,
+          serviceId: item.service.id,
+          description: item.service.name,
+          quantity,
+          unitPrice: item.unitPrice,
+          discountAmount: BigInt(line.lineDiscount + line.globalShare),
+          vatRate: priced.vatRate,
+          lineTotal: BigInt(line.net),
+          unitCost: 0n,
+        },
+        select: { id: true },
+      });
+      await createOrderForSaleLine(tx, auth, {
+        saleId: sale.id,
+        saleNumber: number,
+        saleItemId: saleItem.id,
+        branchId: cart.branchId,
+        serviceId: item.service.id,
+        serviceName: item.service.name,
+        quantity,
+        customer: cart.customer && { id: cart.customer.id, name: cart.customer.name },
+        gross: line.gross,
+        discount: line.lineDiscount + line.globalShare,
+        net: line.net,
+      });
+      continue;
+    }
+    const product = item.product!;
     let unitCost = Number(product.purchasePrice);
     if (product.trackStock) {
       const movement = await recordStockMovement(tx, {
@@ -259,7 +295,10 @@ const saleInclude = {
   customer: { select: { id: true, name: true, phone: true, address: true, balance: true } },
   seller: { select: { id: true, fullName: true } },
   cashSession: { select: { id: true, status: true, cashRegister: { select: { name: true } } } },
-  items: { orderBy: { id: "asc" }, include: { product: { select: { reference: true, unit: { select: { symbol: true, allowsDecimal: true } } } } } },
+  items: {
+    orderBy: { id: "asc" },
+    include: { product: { select: { reference: true, unit: { select: { symbol: true, allowsDecimal: true } } } }, serviceOrder: { select: { id: true, number: true, status: true } } },
+  },
   payments: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
   returns: { orderBy: { createdAt: "asc" } },
 } satisfies Prisma.SaleInclude;
@@ -329,10 +368,14 @@ export async function getSale(auth: AuthContext, id: string) {
     items: sale.items.map((i) => ({
       id: i.id,
       productId: i.productId,
+      serviceId: i.serviceId,
+      /** Prestation vendue : sa fiche de suivi (n°, statut). */
+      serviceOrder: i.serviceOrder && { id: i.serviceOrder.id, number: i.serviceOrder.number, status: i.serviceOrder.status },
       reference: i.product?.reference ?? null,
       description: i.description,
       unit: i.product?.unit?.symbol ?? null,
-      allowsDecimal: i.product?.unit ? i.product.unit.allowsDecimal : true,
+      // Une prestation se compte en unités entières.
+      allowsDecimal: i.serviceId ? false : i.product?.unit ? i.product.unit.allowsDecimal : true,
       quantity: Number(i.quantity),
       returnedQuantity: Number(i.returnedQuantity),
       unitPrice: Number(i.unitPrice),
@@ -475,7 +518,11 @@ export async function listAbandonedCarts(auth: AuthContext, rawQuery: unknown) {
     prisma.cart.findMany({
       where,
       orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
-      include: { user: { select: { id: true, fullName: true } }, customer: { select: { name: true } }, items: { orderBy: { sortOrder: "asc" }, include: { product: { select: { name: true } } } } },
+      include: {
+        user: { select: { id: true, fullName: true } },
+        customer: { select: { name: true } },
+        items: { orderBy: { sortOrder: "asc" }, include: { product: { select: { name: true } }, service: { select: { name: true } } } },
+      },
       ...toSkipTake(query),
     }),
     prisma.cart.count({ where }),
@@ -487,7 +534,7 @@ export async function listAbandonedCarts(auth: AuthContext, rawQuery: unknown) {
       createdAt: c.createdAt,
       user: c.user,
       customer: c.customer?.name ?? null,
-      lines: c.items.map((i) => ({ name: i.product?.name ?? "—", quantity: Number(i.quantity), unitPrice: Number(i.unitPrice) })),
+      lines: c.items.map((i) => ({ name: i.product?.name ?? i.service?.name ?? "—", quantity: Number(i.quantity), unitPrice: Number(i.unitPrice) })),
       total: c.items.reduce((s, i) => s + Math.round(Number(i.quantity) * Number(i.unitPrice)), 0),
     })),
     total,

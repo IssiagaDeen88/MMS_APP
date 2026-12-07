@@ -60,6 +60,14 @@ export default function SaleScreen() {
               <View key={i.id} style={{ flexDirection: "row", justifyContent: "space-between", gap: space(3), paddingVertical: space(2), borderTopWidth: 1, borderTopColor: colors.border }}>
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 14, color: colors.foreground }}>{i.description}</Text>
+                  {i.serviceOrder && (
+                    <Text
+                      style={[styles.hint, { color: colors.primary, fontWeight: "600" }]}
+                      onPress={hasPermission("services.view") ? () => router.push({ pathname: "/prestations/[id]", params: { id: i.serviceOrder!.id } }) : undefined}
+                    >
+                      Prestation {i.serviceOrder.number}
+                    </Text>
+                  )}
                   <Text style={styles.hint}>
                     {qty(i.quantity)}
                     {i.unit ? ` ${i.unit}` : ""} × {formatGnf(i.unitPrice)}

@@ -311,6 +311,11 @@ export function SaleDetailPage() {
                       ) : (
                         i.description
                       )}
+                      {i.serviceOrder && (
+                        <Link to={`/services/prestations/${i.serviceOrder.id}`} className="block text-xs text-primary hover:underline">
+                          Prestation {i.serviceOrder.number}
+                        </Link>
+                      )}
                       {i.reference && <span className="block text-xs text-muted-foreground">{i.reference}</span>}
                       {i.returnedQuantity > 0 && (
                         <span className="block text-xs text-amber-700">

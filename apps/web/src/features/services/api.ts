@@ -63,10 +63,14 @@ export interface ServiceOrder {
   createdAt: string;
   createdBy: string;
   cancellation: { at: string; by: string; reason: string | null } | null;
+  /** Prestation vendue en caisse : facture qui la règle (prix, client et annulation s'y gèrent). */
+  sale: { id: string; number: string } | null;
   history: { id: string; from: ServiceOrderStatus | null; to: ServiceOrderStatus; toLabel: string; note: string | null; by: string; at: string }[];
   payments: { id: string; amount: number; method: string; reference: string | null; receiptNumber: string | null; type: "payment" | "refund"; by: string; createdAt: string; cancelled: boolean }[];
   nextStatuses: ServiceOrderStatus[];
   canEdit: boolean;
+  /** Prix, remise et client modifiables (non pour une prestation vendue en caisse). */
+  canEditPrice: boolean;
   canAssign: boolean;
   canPay: boolean;
   canCancel: boolean;
