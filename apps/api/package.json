@@ -18,7 +18,8 @@
     "admin:create-first": "tsx src/scripts/create-first-admin.ts",
     "db:seed-demo": "tsx src/scripts/seed-demo.ts",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "e2e:server": "tsx src/test/e2e-server.ts"
   },
   "dependencies": {
     "@micka/shared": "workspace:*",

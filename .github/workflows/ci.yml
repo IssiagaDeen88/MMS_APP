@@ -65,8 +65,23 @@ jobs:
       - name: Vérifier les types
         run: pnpm typecheck
 
-      - name: Lancer les tests (API et Web)
+      - name: Lancer les tests (API, Web, mobile, code partagé)
         run: pnpm test
 
       - name: Compiler l'API et le Web
         run: pnpm build
+
+      # Parcours critiques du site dans un vrai navigateur (base micka_e2e sur le PostgreSQL de la CI).
+      - name: Installer Chromium (Playwright)
+        run: pnpm --filter @micka/web exec playwright install --with-deps chromium
+
+      - name: Parcours du site (Playwright)
+        run: pnpm --filter @micka/web e2e
+
+      - name: Garder le rapport Playwright en cas d'échec
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-playwright
+          path: apps/web/playwright-report/
+          retention-days: 7

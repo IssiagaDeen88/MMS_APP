@@ -5,14 +5,14 @@ import { hashPassword } from "../lib/password.js";
 import { prisma } from "../lib/prisma.js";
 import { clearPermissionsCache } from "../modules/auth/permissions.service.js";
 import { createFirstAdmin } from "../modules/setup/install.service.js";
-import { TEST_DATABASE } from "./test-env.js";
+import { E2E_DATABASE, TEST_DATABASE } from "./test-env.js";
 
 export const ADMIN_PASSWORD = "AdminTest2026";
 
 /** Vide toutes les tables de la base de test (refuse toute autre base). */
 export async function resetDatabase(): Promise<void> {
   const [{ db }] = (await prisma.$queryRaw<{ db: string }[]>`SELECT current_database() AS db`) as [{ db: string }];
-  if (db !== TEST_DATABASE) throw new Error(`Refus de vider la base « ${db} » : seule ${TEST_DATABASE} est autorisée.`);
+  if (db !== TEST_DATABASE && db !== E2E_DATABASE) throw new Error(`Refus de vider la base « ${db} » : seules ${TEST_DATABASE} et ${E2E_DATABASE} sont autorisées.`);
 
   const tables = await prisma.$queryRaw<{ tablename: string }[]>`
     SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;

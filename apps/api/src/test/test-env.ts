@@ -8,6 +8,8 @@ import { existsSync } from "node:fs";
  * - Sinon : même serveur Neon que le .env, base séparée « micka_test ».
  */
 export const TEST_DATABASE = "micka_test";
+/** Base des tests de parcours du site (Playwright, apps/web/e2e) : séparée, recréée à chaque lancement. */
+export const E2E_DATABASE = "micka_e2e";
 
 function withDatabase(rawUrl: string, database: string): string {
   const url = new URL(rawUrl);
@@ -15,7 +17,7 @@ function withDatabase(rawUrl: string, database: string): string {
   return url.toString();
 }
 
-export function buildTestEnv(): Record<string, string> {
+export function buildTestEnv(database = TEST_DATABASE): Record<string, string> {
   if (existsSync(".env.test")) process.loadEnvFile(".env.test");
   if (existsSync(".env")) process.loadEnvFile(".env");
 
@@ -28,7 +30,7 @@ export function buildTestEnv(): Record<string, string> {
 
   const local = process.env.TEST_DATABASE_URL;
   if (local) {
-    const url = withDatabase(local, TEST_DATABASE);
+    const url = withDatabase(local, database);
     return {
       ...common,
       DATABASE_URL: url,
@@ -44,8 +46,8 @@ export function buildTestEnv(): Record<string, string> {
   }
   return {
     ...common,
-    DATABASE_URL: withDatabase(DATABASE_URL, TEST_DATABASE),
-    DIRECT_URL: withDatabase(DIRECT_URL, TEST_DATABASE),
+    DATABASE_URL: withDatabase(DATABASE_URL, database),
+    DIRECT_URL: withDatabase(DIRECT_URL, database),
     /** Adresse de la base de développement, utilisée seulement pour créer micka_test. */
     ADMIN_DIRECT_URL: DIRECT_URL,
   };

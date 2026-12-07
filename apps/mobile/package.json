@@ -25,13 +25,16 @@
     "react-native-svg": "15.16.0"
   },
   "devDependencies": {
+    "@types/node": "^24.19.4",
     "@types/react": "~19.3.0",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
   },
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "test": "vitest run"
   },
   "private": true,
   "description": "Application mobile – vente, consultation et terrain (Android en priorité)"

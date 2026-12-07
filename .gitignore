@@ -26,3 +26,7 @@ Thumbs.db
 
 # Client Prisma généré (recréé par "pnpm db:generate")
 apps/api/src/generated/
+
+# Rapports et traces des tests de parcours (Playwright)
+apps/web/playwright-report/
+apps/web/test-results/
