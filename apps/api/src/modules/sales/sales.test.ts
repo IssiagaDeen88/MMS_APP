@@ -1,10 +1,10 @@
+import { priceCart } from "@micka/shared";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../app.js";
 import { prisma } from "../../lib/prisma.js";
 import { ADMIN_PASSWORD, bearerFor, createUser, resetDatabase, seedAdmin } from "../../test/helpers.js";
 import { autoCloseAt, autoCloseExpiredSessions, isCashDayOver } from "../cash/cash-auto-close.js";
-import { priceCart } from "./pricing.js";
 
 const app = createApp();
 let admin: string;

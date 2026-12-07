@@ -1,7 +1,7 @@
 import { formatGnf } from "@micka/shared";
 import Constants from "expo-constants";
 import { useRouter } from "expo-router";
-import { KeyRound, LogOut, Wallet } from "lucide-react-native";
+import { CloudUpload, KeyRound, LogOut, Wallet } from "lucide-react-native";
 import { useState } from "react";
 import { Alert, View } from "react-native";
 import { Text } from "@/components/text";
@@ -9,6 +9,7 @@ import { Button, Card, Screen, Title, styles } from "@/components/ui";
 import { useAuth, useMe } from "@/features/auth/auth-context";
 import { ChangePasswordForm } from "@/features/auth/change-password-form";
 import { EXPENSES_HREF } from "@/features/expenses/api";
+import { useOffline } from "@/features/offline/offline-context";
 import { useSales } from "@/features/data";
 import { useServiceOrders } from "@/features/services/api";
 import { api } from "@/lib/api-client";
@@ -77,11 +78,15 @@ function MyExpenses() {
 /** Mon compte : identité, rôles, activité du jour, mot de passe, déconnexion. */
 export default function AccountScreen() {
   const me = useMe();
-  const { logout } = useAuth();
+  const { logout, hasPermission } = useAuth();
+  const router = useRouter();
+  const { queue } = useOffline();
+  const waiting = queue.pending + queue.refused;
   const [changing, setChanging] = useState(false);
 
   function confirmLogout() {
-    Alert.alert("Se déconnecter ?", "Vous devrez saisir à nouveau votre identifiant et votre mot de passe.", [
+    const ops = waiting > 0 ? ` ${waiting} opération${waiting > 1 ? "s" : ""} faite${waiting > 1 ? "s" : ""} hors connexion reste${waiting > 1 ? "nt" : ""} sur ce téléphone : elle${waiting > 1 ? "s" : ""} partira${waiting > 1 ? "ont" : ""} à votre prochaine connexion.` : "";
+    Alert.alert("Se déconnecter ?", `Vous devrez saisir à nouveau votre identifiant et votre mot de passe.${ops}`, [
       { text: "Annuler", style: "cancel" },
       { text: "Se déconnecter", style: "destructive", onPress: () => void logout() },
     ]);
@@ -99,6 +104,9 @@ export default function AccountScreen() {
 
       <MyDay />
       <MyExpenses />
+      {(hasPermission("sales.create") || hasPermission("services.create") || waiting > 0) && (
+        <Button label={waiting > 0 ? `Opérations hors ligne (${waiting})` : "Opérations hors ligne"} variant="outline" icon={CloudUpload} onPress={() => router.push("/operations")} />
+      )}
 
       <Card style={{ gap: space(3) }}>
         {changing ? (

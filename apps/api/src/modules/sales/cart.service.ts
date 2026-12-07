@@ -2,6 +2,7 @@ import {
   addCartItemSchema,
   discountApprovalSchema,
   formatGnf,
+  priceCart,
   posProductSearchSchema,
   updateCartItemSchema,
   updateCartSchema,
@@ -17,7 +18,6 @@ import { TX_OPTIONS } from "../../lib/transaction.js";
 import type { AuthContext } from "../../types/express.js";
 import { computeEffectivePermissions } from "../auth/permissions.service.js";
 import { productSelect, toProduct } from "../products/products.service.js";
-import { priceCart } from "./pricing.js";
 
 /**
  * Panier (section 4.2), enregistré sur le serveur à chaque modification : il survit à une fermeture

@@ -1,4 +1,6 @@
 /**
+ * Partagé par l'API et le mobile (caisse hors ligne) : le téléphone calcule exactement le même total que le serveur.
+ *
  * Calcul des montants d'un panier / d'une vente (GNF entiers) : l'utilisateur ne saisit jamais un total.
  *
  *   ligne : brut = quantité × prix unitaire ; remise de ligne (en % ou en montant, plafonnée au brut)

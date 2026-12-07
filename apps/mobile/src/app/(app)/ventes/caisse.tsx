@@ -11,6 +11,9 @@ import { useAuth } from "@/features/auth/auth-context";
 import { useCartMutations, useCurrentCart, useCurrentSessionInfo, formatQty, searchPos, type Cart, type CartLine, type PosProduct } from "@/features/sales/api";
 import { ApprovalSheet, CustomerPickerSheet, DiscountSheet, LineSheet, ProductPickerSheet } from "@/features/sales/cart-sheets";
 import { OpenSessionCard } from "@/features/sales/open-session";
+import { OfflineCashier } from "@/features/sales/offline-cashier";
+import { useLocalCart } from "@/features/offline/local-cart";
+import { useOffline } from "@/features/offline/offline-context";
 import { BarcodeScanner } from "@/features/scanner/barcode-scanner";
 import { ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
@@ -20,11 +23,29 @@ import { colors, radius, space } from "@/lib/theme";
  * Caisse mobile : session de caisse, panier (recherche ou scan), client, remises, puis encaissement.
  * Le panier est celui du serveur (le même que sur le Web pour cet utilisateur) : rien n'est perdu si
  * l'application se ferme.
+ * Hors connexion (ou tant qu'un panier commencé hors connexion n'est pas terminé) : caisse hors ligne,
+ * avec le panier gardé sur le téléphone (jamais de mélange entre les deux paniers).
  */
 
 const errorText = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
 
 export default function CashierScreen() {
+  const { me } = useAuth();
+  const { online } = useOffline();
+  const local = useLocalCart(me?.user.id ?? null);
+  if (!local.loaded) return <ActivityIndicator color={colors.primary} size="large" style={{ marginTop: space(10) }} />;
+  if (!online || local.cart.lines.length > 0) {
+    return (
+      <SafeAreaView edges={["bottom"]} style={styles.screen}>
+        <Stack.Screen options={{ title: "Caisse hors connexion" }} />
+        <OfflineCashier local={local} />
+      </SafeAreaView>
+    );
+  }
+  return <OnlineCashier />;
+}
+
+function OnlineCashier() {
   const info = useCurrentSessionInfo();
   const session = info.data?.session ?? null;
   const cart = useCurrentCart(!!session);

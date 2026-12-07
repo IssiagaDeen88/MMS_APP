@@ -1,6 +1,7 @@
 // Point d'entrée du paquet partagé @micka/shared.
 
 export * from "./money/gnf.js";
+export * from "./money/pricing.js";
 export * from "./permissions/catalog.js";
 export * from "./permissions/resolve.js";
 export * from "./permissions/templates.js";
