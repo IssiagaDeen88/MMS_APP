@@ -51,20 +51,25 @@ function createApiClient() {
   let accessToken: string | null = null;
   let refreshInFlight: Promise<boolean> | null = null;
   let onSessionExpired: (() => void) | undefined;
+  /** Serveur joint (true) ou injoignable (false) : alimente l'indicateur de connexion. */
+  let onReachability: ((reachable: boolean) => void) | undefined;
 
   async function send(path: string, opts: RequestOptions, token: string | null): Promise<Response> {
     const headers: Record<string, string> = { Accept: "application/json" };
     if (opts.body !== undefined) headers["Content-Type"] = "application/json";
     if (token) headers.Authorization = `Bearer ${token}`;
     try {
-      return await fetch(`${baseUrl}${path}`, {
+      const res = await fetch(`${baseUrl}${path}`, {
         method: opts.method ?? "GET",
         headers,
         body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
         signal: opts.signal,
       });
+      onReachability?.(true);
+      return res;
     } catch (err) {
       if (err instanceof Error && err.name === "AbortError") throw err;
+      onReachability?.(false);
       throw new ApiError(0, "NETWORK_ERROR", NETWORK_ERROR_MESSAGE);
     }
   }
@@ -154,6 +159,22 @@ function createApiClient() {
     hasAccessToken: () => accessToken !== null,
     setOnSessionExpired: (handler: (() => void) | undefined) => {
       onSessionExpired = handler;
+    },
+    setOnReachability: (handler: ((reachable: boolean) => void) | undefined) => {
+      onReachability = handler;
+    },
+    /** Le serveur répond-il ? (sans session, sans renouvellement) */
+    async ping(): Promise<boolean> {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8_000);
+      try {
+        const res = await send("/health", { signal: controller.signal }, null);
+        return res.ok;
+      } catch {
+        return false;
+      } finally {
+        clearTimeout(timer);
+      }
     },
   };
 }

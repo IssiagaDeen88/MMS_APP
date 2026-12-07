@@ -11,6 +11,7 @@ import {
   ReceiptText,
   ShoppingBasket,
   UserCheck,
+  WifiOff,
   XCircle,
   type LucideIcon,
 } from "lucide-react";
@@ -32,6 +33,7 @@ const ICONS: Record<NotificationType, LucideIcon> = {
   unusual_cancellations: XCircle,
   unusual_cash_difference: AlertTriangle,
   unusual_discount: Percent,
+  offline_refused: WifiOff,
 };
 
 /** Une notification : un clic la marque comme lue et ouvre l'élément concerné. */

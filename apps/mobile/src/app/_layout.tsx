@@ -8,6 +8,7 @@ import { Text } from "@/components/text";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Button, styles } from "@/components/ui";
 import { AuthProvider, useAuth } from "@/features/auth/auth-context";
+import { OfflineProvider } from "@/features/offline/offline-context";
 import { ApiError } from "@/lib/api-client";
 import { colors, space } from "@/lib/theme";
 
@@ -21,6 +22,9 @@ function makeQueryClient() {
         // Pas de nouvel essai sur une erreur de droits ou de saisie ; un seul sur une coupure réseau.
         retry: (count, err) => (err instanceof ApiError && err.status !== 0 ? false : count < 1),
       },
+      // Une action (vente, paiement…) n'est jamais mise de côté pour être rejouée plus tard sans le savoir :
+      // hors ligne, elle échoue tout de suite (les ventes hors ligne passent par leur propre file d'attente).
+      mutations: { networkMode: "always" },
     },
   });
 }
@@ -95,8 +99,10 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
-          <StatusBar style="dark" />
-          <RootNavigator />
+          <OfflineProvider>
+            <StatusBar style="dark" />
+            <RootNavigator />
+          </OfflineProvider>
         </AuthProvider>
       </QueryClientProvider>
     </SafeAreaProvider>

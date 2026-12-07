@@ -1,4 +1,5 @@
 import { formatGnf } from "@micka/shared";
+import { useQuery } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { ActivityIndicator, Image, View } from "react-native";
 import { Text } from "@/components/text";
@@ -10,23 +11,56 @@ import { ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 import { colors, radius, space } from "@/lib/theme";
 import { StockBadge } from "@/features/stock-badge";
+import { localProduct, type LocalProduct } from "@/features/offline/local-copy";
+import { useOffline } from "@/features/offline/offline-context";
 
 /** Fiche produit : prix, stock, marge (selon les droits) et derniers mouvements de stock. */
 
 const qty = (q: number) => q.toLocaleString("fr-FR", { maximumFractionDigits: 3 });
 
+/** Hors ligne, sans fiche déjà chargée : les informations de la copie locale du téléphone. */
+function LocalProductCard({ p }: { p: LocalProduct }) {
+  const unit = p.unit?.symbol ? ` ${p.unit.symbol}` : "";
+  return (
+    <>
+      <View style={{ gap: space(1.5) }}>
+        <DetailTitle>{p.name}</DetailTitle>
+        <StockBadge p={{ ...p, stock: { quantity: p.stock ?? 0 } }} />
+      </View>
+      <Card>
+        <InfoRow label="Prix de vente" value={formatGnf(p.salePrice)} strong />
+        <InfoRow label="Référence" value={p.reference} />
+        {p.barcode && <InfoRow label="Code-barres" value={p.barcode} />}
+        {p.category && <InfoRow label="Catégorie" value={p.category} />}
+        {p.trackStock && <InfoRow label="Stock (au moment de la copie)" value={`${qty(p.stock ?? 0)}${unit}`} />}
+      </Card>
+      <Text style={[styles.hint, { textAlign: "center" }]}>Hors connexion : fiche complète et mouvements de stock au retour du réseau.</Text>
+    </>
+  );
+}
+
 export default function ProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { hasPermission } = useAuth();
+  const { online } = useOffline();
   const product = useProduct(id);
+  const local = useQuery({ queryKey: ["local", "product", id], queryFn: () => localProduct(id), enabled: !online && !product.data, networkMode: "always" });
   const movements = useMovements(id, hasPermission("stock.view"));
   const p = product.data;
   const unit = p?.unit?.symbol ? ` ${p.unit.symbol}` : "";
 
   return (
     <Screen edges={[]}>
-      <Stack.Screen options={{ title: p?.name ?? "Produit" }} />
-      {product.isError ? (
+      <Stack.Screen options={{ title: p?.name ?? local.data?.name ?? "Produit" }} />
+      {!p && !online ? (
+        local.data ? (
+          <LocalProductCard p={local.data} />
+        ) : local.isLoading ? (
+          <ActivityIndicator color={colors.primary} size="large" style={{ marginTop: space(10) }} />
+        ) : (
+          <ErrorBanner message="Hors connexion : ce produit n'est pas dans la copie locale du téléphone." />
+        )
+      ) : product.isError ? (
         <ErrorBanner message={product.error instanceof ApiError ? product.error.message : "Produit introuvable."} />
       ) : !p ? (
         <ActivityIndicator color={colors.primary} size="large" style={{ marginTop: space(10) }} />

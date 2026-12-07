@@ -1,7 +1,9 @@
 import type { DataScope, ModuleKey, PermissionCode } from "@micka/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { clearLocalCopy } from "@/features/offline/local-copy";
 import { api, ApiError, sessionStore, type TokenResponse } from "@/lib/api-client";
+import { getKv, setKv } from "@/lib/local-db";
 
 /** Utilisateur connecté (même réponse que /api/auth/me pour le Web). */
 export interface Me {
@@ -17,8 +19,10 @@ export interface Me {
 
 /**
  * - loading : lecture de la session enregistrée au démarrage ;
- * - offline : une session existe mais le serveur est injoignable (on la garde, bouton « Réessayer ») ;
- * - signedOut / signedIn.
+ * - offline : une session existe, le serveur est injoignable et le téléphone n'a pas encore le profil
+ *   (première utilisation) : bouton « Réessayer » ;
+ * - signedOut / signedIn. Sans réseau, avec le profil gardé sur le téléphone, l'application démarre
+ *   connectée en mode hors ligne (startedOffline) : le profil est relu au retour du réseau.
  */
 type Status = "loading" | "offline" | "signedOut" | "signedIn";
 export type SignOutReason = "expired" | "manual" | null;
@@ -27,6 +31,8 @@ interface AuthValue {
   status: Status;
   me: Me | null;
   signOutReason: SignOutReason;
+  /** Démarrage sans réseau avec le profil gardé sur le téléphone. */
+  startedOffline: boolean;
   login: (login: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   retry: () => Promise<void>;
@@ -37,11 +43,16 @@ interface AuthValue {
 
 const AuthContext = createContext<AuthValue | null>(null);
 
+/** Profil gardé sur le téléphone pour démarrer sans réseau. */
+const ME_KEY = "auth.me";
+const keepProfile = (profile: Me) => void setKv(ME_KEY, profile).catch(() => undefined);
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<Status>("loading");
   const [me, setMe] = useState<Me | null>(null);
   const [signOutReason, setSignOutReason] = useState<SignOutReason>(null);
+  const [startedOffline, setStartedOffline] = useState(false);
 
   const signOutLocally = useCallback(
     (reason: SignOutReason) => {
@@ -58,11 +69,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus("loading");
     try {
       const profile = await api.request<Me>("/auth/me");
+      keepProfile(profile);
       setMe(profile);
+      setStartedOffline(false);
       setStatus("signedIn");
     } catch (err) {
-      if (err instanceof ApiError && err.status === 0) setStatus("offline");
-      else signOutLocally(null);
+      if (err instanceof ApiError && err.status === 0) {
+        // Sans réseau : on démarre avec le profil gardé, si une session existe sur ce téléphone.
+        const [kept, token] = await Promise.all([getKv<Me>(ME_KEY).catch(() => null), sessionStore.get()]);
+        if (kept && token) {
+          setMe(kept);
+          setStartedOffline(true);
+          setStatus("signedIn");
+        } else setStatus("offline");
+      } else signOutLocally(null);
     }
   }, [signOutLocally]);
 
@@ -75,7 +95,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (loginValue: string, password: string) => {
     const tokens = await api.request<TokenResponse>("/auth/login", { method: "POST", auth: false, body: { login: loginValue, password, client: "mobile" } });
     await api.storeTokens(tokens);
-    setMe(await api.request<Me>("/auth/me"));
+    const profile = await api.request<Me>("/auth/me");
+    keepProfile(profile);
+    setMe(profile);
+    setStartedOffline(false);
     setSignOutReason(null);
     setStatus("signedIn");
   }, []);
@@ -89,11 +112,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Hors connexion : la session est tout de même oubliée sur le téléphone.
     }
     await api.forget();
+    // La copie locale et le profil gardé sont effacés (les opérations en attente, elles, sont conservées).
+    await clearLocalCopy().catch(() => undefined);
     signOutLocally("manual");
   }, [signOutLocally]);
 
   const reloadMe = useCallback(async () => {
-    setMe(await api.request<Me>("/auth/me"));
+    const profile = await api.request<Me>("/auth/me");
+    keepProfile(profile);
+    setMe(profile);
+    setStartedOffline(false);
   }, []);
 
   const value = useMemo<AuthValue>(
@@ -101,6 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       status,
       me,
       signOutReason,
+      startedOffline,
       login,
       logout,
       retry: restore,
@@ -108,7 +137,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       hasPermission: (code) => me?.permissions.includes(code) ?? false,
       hasModule: (module) => me?.modules.includes(module) ?? false,
     }),
-    [status, me, signOutReason, login, logout, restore, reloadMe],
+    [status, me, signOutReason, startedOffline, login, logout, restore, reloadMe],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

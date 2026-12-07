@@ -85,9 +85,17 @@ function computeTotal(price: number, discount: number) {
 // Enregistrement et modification
 // ---------------------------------------------------------------------------
 
-export async function createServiceOrder(auth: AuthContext, rawInput: unknown, meta: RequestMeta) {
+/** Prestation créée hors ligne : identifiant de l'opération (anti-doublon) et moment réel de la demande. */
+export interface OfflineCreation {
+  offlineId: string;
+  occurredAt: Date;
+}
+
+export async function createServiceOrder(auth: AuthContext, rawInput: unknown, meta: RequestMeta, offline?: OfflineCreation) {
   const input = createServiceOrderSchema.parse(rawInput);
-  if (input.dueAt && input.dueAt < today()) throw new HttpError(400, "INVALID_DATE", "La date promise ne peut pas être passée.");
+  // Hors ligne : la date promise se juge au jour de la demande, pas au jour de l'envoi.
+  const day = offline ? offline.occurredAt.toISOString().slice(0, 10) : today();
+  if (input.dueAt && input.dueAt < day) throw new HttpError(400, "INVALID_DATE", "La date promise ne peut pas être passée.");
   if (input.assignedToId && !auth.permissions.has("services.assign")) throw new HttpError(403, "FORBIDDEN", "Vous n'avez pas le droit d'attribuer une prestation.");
 
   const id = await prisma.$transaction(async (tx) => {
@@ -114,7 +122,10 @@ export async function createServiceOrder(auth: AuthContext, rawInput: unknown, m
         total: BigInt(total),
         dueAt: input.dueAt ? parseDay(input.dueAt) : null,
         createdById: auth.userId,
-        statusHistory: { create: { fromStatus: null, toStatus: "PENDING", note: "Demande enregistrée", changedById: auth.userId } },
+        ...(offline && { offlineId: offline.offlineId, createdAt: offline.occurredAt }),
+        statusHistory: {
+          create: { fromStatus: null, toStatus: "PENDING", note: offline ? "Demande enregistrée hors ligne" : "Demande enregistrée", changedById: auth.userId, ...(offline && { changedAt: offline.occurredAt }) },
+        },
       },
       select: { id: true },
     });
@@ -125,7 +136,14 @@ export async function createServiceOrder(auth: AuthContext, rawInput: unknown, m
         action: "service_order.create",
         entityType: "ServiceOrder",
         entityId: order.id,
-        after: { numero: number, service: service.name, client: customer?.name ?? null, attribueA: assignee?.fullName ?? null, total },
+        after: {
+          numero: number,
+          service: service.name,
+          client: customer?.name ?? null,
+          attribueA: assignee?.fullName ?? null,
+          total,
+          ...(offline && { horsLigne: true, demandeeLe: offline.occurredAt.toISOString() }),
+        },
         meta,
       },
       tx,

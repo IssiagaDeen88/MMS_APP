@@ -1,9 +1,10 @@
 import type { PermissionCode } from "@micka/shared";
-import { Tabs } from "expo-router/tabs";
+import { BottomTabBar, Tabs } from "expo-router/tabs";
 import { House, Package, ShoppingCart, UserRound, Users, Wrench, type LucideIcon } from "lucide-react-native";
 import { useAuth } from "@/features/auth/auth-context";
 import { useUnreadCount } from "@/features/notifications/api";
 import { usePushNotifications } from "@/features/notifications/push";
+import { OfflineBanner } from "@/features/offline/offline-banner";
 import { colors } from "@/lib/theme";
 
 /**
@@ -25,6 +26,12 @@ export default function AppTabs() {
   const unread = useUnreadCount().data?.unread ?? 0;
   return (
     <Tabs
+      tabBar={(props) => (
+        <>
+          <OfflineBanner />
+          <BottomTabBar {...props} />
+        </>
+      )}
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.primary,

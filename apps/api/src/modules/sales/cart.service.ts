@@ -239,7 +239,7 @@ export async function getCurrentCart(auth: AuthContext) {
   }, TX_OPTIONS);
 }
 
-async function newCartData(tx: Db, auth: AuthContext) {
+export async function newCartData(tx: Db, auth: AuthContext) {
   const branch = auth.branchId ?? (await tx.branch.findFirstOrThrow({ where: { companyId: auth.companyId, isActive: true }, orderBy: { createdAt: "asc" }, select: { id: true } })).id;
   return { companyId: auth.companyId, branchId: branch, userId: auth.userId };
 }

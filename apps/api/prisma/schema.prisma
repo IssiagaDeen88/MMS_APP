@@ -1123,6 +1123,8 @@ model ServiceOrder {
   assignedToId  String?            @db.Uuid
   /// Ligne de vente si la prestation a été facturée via le panier.
   saleItemId    String?            @unique @db.Uuid
+  /// Prestation créée hors ligne (application mobile) : identifiant de l'opération, anti-doublon.
+  offlineId     String?            @unique
   description   String?
   price         BigInt
   discount      BigInt             @default(0)

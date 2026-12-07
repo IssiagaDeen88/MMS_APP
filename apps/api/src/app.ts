@@ -9,6 +9,7 @@ import { errorHandler } from "./middlewares/error-handler.js";
 import { notFound } from "./middlewares/not-found.js";
 import { auditRouter } from "./modules/audit/audit.routes.js";
 import { notificationsRouter } from "./modules/notifications/notifications.routes.js";
+import { offlineRouter } from "./modules/offline/offline.routes.js";
 import { searchRouter } from "./modules/search/search.routes.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { branchesRouter } from "./modules/branches/branches.routes.js";
@@ -71,6 +72,7 @@ export function createApp(): Express {
   app.use("/api/finance", financeRouter);
   app.use("/api/audit", auditRouter);
   app.use("/api/notifications", notificationsRouter);
+  app.use("/api/offline", offlineRouter);
   app.use("/api/search", searchRouter);
   app.use("/api/service-categories", serviceCategoriesRouter);
   app.use("/api/services", servicesRouter);

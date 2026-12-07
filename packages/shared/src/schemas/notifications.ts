@@ -16,12 +16,14 @@ export const NOTIFICATION_TYPES = {
   unusual_cancellations: "Annulations répétées",
   unusual_cash_difference: "Écart de caisse important",
   unusual_discount: "Remise au-delà du plafond",
+  offline_refused: "Opération hors ligne refusée",
 } as const;
 export type NotificationType = keyof typeof NOTIFICATION_TYPES;
 
 /** Types « à traiter » (affichés en couleur d'alerte). */
 export const URGENT_NOTIFICATION_TYPES: readonly NotificationType[] = [
   "stock_out",
+  "offline_refused",
   "expense_pending",
   "cash_to_validate",
   "cash_to_count",
