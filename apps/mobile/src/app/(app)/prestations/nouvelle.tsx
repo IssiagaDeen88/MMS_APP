@@ -1,8 +1,10 @@
 import { formatGnf } from "@micka/shared";
+import { useQuery } from "@tanstack/react-query";
+import { randomUUID } from "expo-crypto";
 import { useRouter } from "expo-router";
-import { ChevronRight, UserRound, Wrench } from "lucide-react-native";
+import { ChevronRight, UserRound, WifiOff, Wrench } from "lucide-react-native";
 import { useState } from "react";
-import { FlatList, Pressable, View } from "react-native";
+import { Alert, FlatList, Pressable, View } from "react-native";
 import { Text } from "@/components/text";
 import { GnfField } from "@/components/gnf-field";
 import { Chips, InfoRow, ListRow, ListState, SearchBar } from "@/components/lists";
@@ -10,13 +12,21 @@ import { Sheet } from "@/components/sheet";
 import { Button, Card, ErrorBanner, Field, Screen, styles } from "@/components/ui";
 import { useAuth } from "@/features/auth/auth-context";
 import type { Customer } from "@/features/data";
+import { localAssignees } from "@/features/offline/local-copy";
+import { LocalCustomerSheet, LocalServiceSheet } from "@/features/offline/local-pickers";
+import { useOffline } from "@/features/offline/offline-context";
+import { enqueue } from "@/features/offline/queue";
 import { CustomerPickerSheet } from "@/features/sales/cart-sheets";
 import { formatDay, isoDate, useAssignees, useServiceCatalog, useServiceOrderActions, type ServiceItem } from "@/features/services/api";
 import { ApiError } from "@/lib/api-client";
 import { colors, space } from "@/lib/theme";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 
-/** Nouvelle demande de prestation : service, client, besoin, prix convenu, remise, date promise, employé. */
+/**
+ * Nouvelle demande de prestation : service, client, besoin, prix convenu, remise, date promise, employé.
+ * Hors connexion : services, clients et employés de la copie locale ; la demande est mise dans la file des
+ * opérations et créée sur le serveur au retour du réseau (son n° est attribué à ce moment-là).
+ */
 
 const DUE_OPTIONS: [string, string][] = [
   ["", "Aucune"],
@@ -30,10 +40,14 @@ export default function NewServiceOrderScreen() {
   const router = useRouter();
   const { hasPermission, me } = useAuth();
   const { create } = useServiceOrderActions();
+  const { online, copy } = useOffline();
   const canAssign = hasPermission("services.assign");
-  const assignees = useAssignees(canAssign);
-  const [service, setService] = useState<ServiceItem | null>(null);
-  const [customer, setCustomer] = useState<Customer | null>(null);
+  const onlineAssignees = useAssignees(canAssign && online);
+  const offlineAssignees = useQuery({ queryKey: ["local", "assignees"], queryFn: localAssignees, enabled: canAssign && !online, networkMode: "always" });
+  const assignees = online ? onlineAssignees : offlineAssignees;
+  const [service, setService] = useState<Pick<ServiceItem, "id" | "name" | "price"> | null>(null);
+  const [customer, setCustomer] = useState<Pick<Customer, "id" | "name" | "phone"> | null>(null);
+  const [queuing, setQueuing] = useState(false);
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState<number | null>(null);
   const [discount, setDiscount] = useState<number | null>(0);
@@ -50,24 +64,56 @@ export default function NewServiceOrderScreen() {
     if (price === null) return setError("Saisissez le prix convenu (0 si gratuit).");
     if (discount === null) return setError("Saisissez la remise (0 s'il n'y en a pas).");
     if (discount > price) return setError("La remise ne peut pas dépasser le prix.");
+    const body = {
+      serviceId: service.id,
+      customerId: customer?.id ?? null,
+      description: description.trim() || null,
+      price,
+      discount,
+      dueAt: due === "" ? null : isoDate(Number(due)),
+      ...(canAssign && assignedToId && { assignedToId }),
+    };
+    if (!online) return void saveOffline(body);
     try {
-      const order = await create.mutateAsync({
-        serviceId: service.id,
-        customerId: customer?.id ?? null,
-        description: description.trim() || null,
-        price,
-        discount,
-        dueAt: due === "" ? null : isoDate(Number(due)),
-        ...(canAssign && assignedToId && { assignedToId }),
-      });
+      const order = await create.mutateAsync(body);
       router.replace({ pathname: "/prestations/[id]", params: { id: order.id } });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "La prestation n'a pas pu être enregistrée.");
     }
   }
 
+  /** Hors connexion : la demande part dans la file des opérations. */
+  async function saveOffline(body: Parameters<typeof create.mutateAsync>[0]) {
+    if (!me) return;
+    setQueuing(true);
+    try {
+      const label = `Prestation · ${service!.name}${customer ? ` · ${customer.name}` : ""}`;
+      await enqueue(me.user.id, "service_order", label, total, { ...body, clientId: randomUUID(), occurredAt: new Date().toISOString() });
+      Alert.alert("Prestation enregistrée sur le téléphone", "Elle sera créée sur le serveur au retour du réseau, qui lui attribuera son numéro.");
+      router.back();
+    } catch {
+      setError("La prestation n'a pas pu être enregistrée sur le téléphone. Réessayez.");
+    } finally {
+      setQueuing(false);
+    }
+  }
+
+  if (!online && !copy) {
+    return (
+      <Screen edges={["bottom"]}>
+        <ErrorBanner message="Hors connexion : ce téléphone n'a pas encore de copie du catalogue. Connectez-vous une première fois au réseau pour créer des prestations hors connexion." />
+      </Screen>
+    );
+  }
+
   return (
     <Screen edges={["bottom"]}>
+      {!online && (
+        <Card style={{ flexDirection: "row", gap: space(2), alignItems: "center", backgroundColor: "#fff4e0", borderColor: "#f5d9a8" }}>
+          <WifiOff size={16} color="#92400e" />
+          <Text style={{ flex: 1, fontSize: 13, color: "#92400e" }}>Hors connexion : la prestation sera créée sur le serveur au retour du réseau.</Text>
+        </Card>
+      )}
       <ErrorBanner message={error} />
 
       <Picker
@@ -112,13 +158,35 @@ export default function NewServiceOrderScreen() {
 
       <Card>
         <InfoRow label="Total de la prestation" value={formatGnf(total)} strong />
-        <Text style={styles.hint}>Acompte et solde s'encaissent ensuite depuis la fiche de la prestation.</Text>
+        <Text style={styles.hint}>
+          {online ? "Acompte et solde s'encaissent ensuite depuis la fiche de la prestation." : "Hors connexion, pas d'acompte : il s'encaisse depuis la fiche, une fois la prestation envoyée."}
+        </Text>
       </Card>
 
-      <Button label="Enregistrer la prestation" onPress={() => void submit()} loading={create.isPending} />
+      <Button label={online ? "Enregistrer la prestation" : "Enregistrer sur le téléphone"} onPress={() => void submit()} loading={create.isPending || queuing} />
 
+      <LocalServiceSheet
+        visible={picking === "service" && !online}
+        onClose={() => setPicking(null)}
+        onPick={(s) => {
+          setService(s);
+          setPrice(s.price);
+          setPicking(null);
+        }}
+      />
+      <LocalCustomerSheet
+        visible={picking === "customer" && !online}
+        title="Client de la prestation"
+        noneLabel="Sans client"
+        noneHint="Le solde devra être payé avant la livraison"
+        onClose={() => setPicking(null)}
+        onPick={(c) => {
+          setCustomer(c);
+          setPicking(null);
+        }}
+      />
       <ServicePickerSheet
-        visible={picking === "service"}
+        visible={picking === "service" && online}
         onClose={() => setPicking(null)}
         onPick={(s) => {
           setService(s);
@@ -127,7 +195,7 @@ export default function NewServiceOrderScreen() {
         }}
       />
       <CustomerPickerSheet
-        visible={picking === "customer"}
+        visible={picking === "customer" && online}
         title="Client de la prestation"
         noneLabel="Sans client"
         noneHint="Le solde devra être payé avant la livraison"

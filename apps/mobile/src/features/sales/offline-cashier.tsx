@@ -12,7 +12,8 @@ import { Text } from "@/components/text";
 import { Button, Card, ErrorBanner, Field, styles } from "@/components/ui";
 import { useAuth } from "@/features/auth/auth-context";
 import { priceLocalCart, type LocalCart, type useLocalCart } from "@/features/offline/local-cart";
-import { localPaymentMethods, localProduct, localProductByCode, searchLocalCustomers, searchLocalProducts, type LocalCustomer, type LocalProduct } from "@/features/offline/local-copy";
+import { localPaymentMethods, localProduct, localProductByCode, searchLocalProducts, type LocalProduct } from "@/features/offline/local-copy";
+import { LocalCustomerSheet } from "@/features/offline/local-pickers";
 import { useOffline } from "@/features/offline/offline-context";
 import { enqueue, pendingSoldQuantities } from "@/features/offline/queue";
 import { BarcodeScanner } from "@/features/scanner/barcode-scanner";
@@ -257,6 +258,9 @@ function CartView({
       />
       <LocalCustomerSheet
         visible={sheet.kind === "customer"}
+        title="Client de la vente"
+        noneLabel="Client comptoir"
+        noneHint="Vente sans client identifié"
         onClose={close}
         onPick={(c) => {
           local.setCustomer(c);
@@ -442,27 +446,6 @@ function LocalProductSheet({ visible, onClose, onPick }: { visible: boolean; onC
             <Text style={[styles.muted, { textAlign: "center", marginTop: space(6) }]}>Tapez au moins un caractère pour chercher.</Text>
           )
         }
-      />
-    </Sheet>
-  );
-}
-
-function LocalCustomerSheet({ visible, onClose, onPick }: { visible: boolean; onClose: () => void; onPick: (c: LocalCustomer | null) => void }) {
-  const [text, setText] = useState("");
-  const q = useDebouncedValue(text.trim(), 200);
-  const results = useQuery({ queryKey: ["local", "customers", q], queryFn: () => searchLocalCustomers(q, 50), enabled: visible, networkMode: "always" });
-  return (
-    <Sheet visible={visible} title="Client de la vente" onClose={onClose} scroll={false} full>
-      <SearchBar value={text} onChange={setText} placeholder="Nom ou téléphone" />
-      <FlatList
-        data={results.data ?? []}
-        keyExtractor={(c) => c.id}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ gap: space(2), paddingBottom: space(4) }}
-        ListHeaderComponent={<ListRow title="Client comptoir" subtitle="Vente sans client identifié" onPress={() => onPick(null)} />}
-        ListHeaderComponentStyle={{ marginBottom: space(2) }}
-        renderItem={({ item: c }) => <ListRow title={c.name} subtitle={c.phone} onPress={() => onPick(c)} />}
-        ListEmptyComponent={<ListState loading={results.isLoading} error={null} icon={UserRound} empty="Aucun client dans la copie locale." />}
       />
     </Sheet>
   );
