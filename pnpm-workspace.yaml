@@ -5,6 +5,8 @@ allowBuilds:
   '@prisma/engines': true
   esbuild: true
   prisma: true
+  # Mouchard d'usage livré avec swagger-ui : jamais exécuté.
+  '@scarf/scarf': false
 minimumReleaseAgeExclude:
   - "@expo/cli@58.1.23"
   - "@expo/metro-config@58.0.25"
