@@ -85,3 +85,70 @@ jobs:
           name: rapport-playwright
           path: apps/web/playwright-report/
           retention-days: 7
+
+  # Images de mise en ligne (Dockerfile, deploy/) : construction, migrations et démarrage complet
+  # sur une base PostgreSQL jetable, puis vérification du site et de l'API à travers Caddy (HTTPS local).
+  docker:
+    name: Images Docker (construction et démarrage)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: deploy
+
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v5
+
+      - name: Réglages de test (base jetable, domaine localhost)
+        run: |
+          cat > .env <<'EOF'
+          DOMAIN=localhost
+          ACME_EMAIL=ci@example.com
+          DATABASE_URL=postgresql://micka:micka@db:5432/micka
+          DIRECT_URL=postgresql://micka:micka@db:5432/micka
+          WEB_ORIGIN=https://localhost
+          JWT_SECRET=cle-de-test-ci-uniquement-sans-valeur-0123456789
+          EOF
+          cat > docker-compose.ci.yml <<'EOF'
+          services:
+            db:
+              image: postgres:17
+              environment: { POSTGRES_USER: micka, POSTGRES_PASSWORD: micka, POSTGRES_DB: micka }
+              healthcheck:
+                test: ["CMD", "pg_isready", "-U", "micka"]
+                interval: 3s
+                retries: 20
+            api:
+              depends_on: { db: { condition: service_healthy } }
+            outils:
+              depends_on: { db: { condition: service_healthy } }
+          EOF
+          echo "COMPOSE_FILE=docker-compose.yml:docker-compose.ci.yml" >> "$GITHUB_ENV"
+
+      - name: Construire les images
+        run: docker compose --profile outils build
+
+      - name: Migrations de la base (image outils)
+        run: docker compose run --rm outils
+
+      - name: Démarrer l'API et le site
+        run: docker compose up -d --wait --wait-timeout 120
+
+      - name: Vérifier l'API, le site et la navigation
+        run: |
+          curl -fsSk https://localhost/api/health | tee /dev/stderr | grep -q '"database":"ok"'
+          curl -fsSk https://localhost/ | grep -q 'id="root"'
+          # Une adresse du site inconnue du serveur renvoie la page de l'application.
+          curl -fsSk https://localhost/une/page/du/site | grep -q 'id="root"'
+          # Une route d'API inconnue répond 404, sans renvoyer la page du site.
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/api/inconnu)" = "404"
+          curl -sSkI https://localhost/ | grep -qi '^strict-transport-security'
+
+      - name: Journaux des services (en cas d'échec)
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Arrêter les services
+        if: always()
+        run: docker compose down -v

@@ -1,0 +1,35 @@
+# Caddy : HTTPS automatique (Let's Encrypt), site compilé et redirection de /api vers l'API.
+# DOMAIN et ACME_EMAIL viennent de deploy/.env (voir docs/publication/serveur.md).
+# Essai sur un poste : DOMAIN=localhost (certificat local, avertissement du navigateur normal).
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# API : les en-têtes X-Forwarded-* sont transmis (l'API fait confiance à 1 relais).
+	handle /api/* {
+		reverse_proxy api:4000
+	}
+
+	# Site : fichiers compilés ; toute autre adresse renvoie index.html (navigation côté navigateur).
+	handle {
+		root * /srv
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@pages not path /assets/*
+		header @pages Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+
+	log
+}

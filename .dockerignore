@@ -1,0 +1,25 @@
+# Fichiers exclus de la construction des images Docker (voir Dockerfile).
+**/node_modules
+**/dist
+**/.turbo
+**/coverage
+**/*.log
+.git
+.github
+docs
+
+# Secrets : jamais dans une image.
+**/.env
+**/.env.*
+!**/.env.example
+
+# Client Prisma généré : recréé pendant la construction.
+apps/api/src/generated
+
+# Application mobile : seul son package.json sert (cohérence du fichier pnpm-lock.yaml).
+apps/mobile/*
+!apps/mobile/package.json
+
+# Tests de parcours du site.
+apps/web/playwright-report
+apps/web/test-results

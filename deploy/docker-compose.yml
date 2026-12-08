@@ -1,0 +1,58 @@
+# Mise en ligne sur un serveur (recette ou production) – voir docs/publication/serveur.md.
+# Toutes les commandes se lancent depuis le dossier deploy/ ; les valeurs viennent de deploy/.env.
+name: micka
+
+services:
+  api:
+    build:
+      context: ..
+      target: api
+    image: micka-api
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: "4000"
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 15s
+    logging: &logs
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+  web:
+    build:
+      context: ..
+      target: web
+      args:
+        VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
+        VITE_SENTRY_ENVIRONMENT: ${VITE_SENTRY_ENVIRONMENT:-}
+    image: micka-web
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN manquant dans deploy/.env}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL manquant dans deploy/.env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *logs
+
+  # Usage ponctuel : docker compose run --rm outils  (migrations de la base)
+  outils:
+    build:
+      context: ..
+      target: outils
+    image: micka-outils
+    env_file: .env
+    profiles: [outils]
+
+volumes:
+  # Certificats HTTPS : à conserver (sinon Let's Encrypt est redemandé à chaque démarrage).
+  caddy_data:
+  caddy_config:
