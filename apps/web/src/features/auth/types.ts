@@ -1,6 +1,6 @@
 import type { DataScope, ModuleKey, PermissionCode } from "@micka/shared";
 
-/** Réponse de GET /api/auth/me. */
+/** Réponse de GET /api/v1/auth/me. */
 export interface Me {
   user: {
     id: string;

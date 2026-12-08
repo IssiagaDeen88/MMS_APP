@@ -34,21 +34,21 @@ beforeEach(async () => {
   const branch = await prisma.branch.findFirstOrThrow();
   const registerId = (await prisma.cashRegister.create({ data: { branchId: branch.id, name: "Caisse 1" } })).id;
   const cash = (await prisma.paymentMethod.findFirstOrThrow({ where: { companyId: user.companyId, name: "Espèces" } })).id;
-  const category = (await call(admin).post("/api/service-categories").send({ name: "Réparation" })).body;
-  const repair = (await call(admin).post("/api/services").send({ name: "Réparation écran", categoryId: category.id, price: 150000 })).body.id;
-  const copy = (await call(admin).post("/api/services").send({ name: "Photocopie", price: 1000 })).body.id;
-  const client = (await call(admin).post("/api/customers").send({ name: "Mamadou Bah", creditLimit: 100000 })).body;
+  const category = (await call(admin).post("/api/v1/service-categories").send({ name: "Réparation" })).body;
+  const repair = (await call(admin).post("/api/v1/services").send({ name: "Réparation écran", categoryId: category.id, price: 150000 })).body.id;
+  const copy = (await call(admin).post("/api/v1/services").send({ name: "Photocopie", price: 1000 })).body.id;
+  const client = (await call(admin).post("/api/v1/customers").send({ name: "Mamadou Bah", creditLimit: 100000 })).body;
 
-  const delivered = (await call(admin).post("/api/service-orders").send({ serviceId: repair, customerId: client.id, discount: 10000, description: "Samsung A12" })).body;
-  await call(admin).post("/api/cash/sessions").send({ cashRegisterId: registerId, openingFloat: 0 });
-  expect((await call(admin).post(`/api/service-orders/${delivered.id}/payments`).send({ amount: 50000, paymentMethodId: cash })).status).toBe(201);
-  for (const s of ["IN_PROGRESS", "DONE", "DELIVERED"]) expect((await call(admin).post(`/api/service-orders/${delivered.id}/status`).send({ status: s })).status).toBe(200);
+  const delivered = (await call(admin).post("/api/v1/service-orders").send({ serviceId: repair, customerId: client.id, discount: 10000, description: "Samsung A12" })).body;
+  await call(admin).post("/api/v1/cash/sessions").send({ cashRegisterId: registerId, openingFloat: 0 });
+  expect((await call(admin).post(`/api/v1/service-orders/${delivered.id}/payments`).send({ amount: 50000, paymentMethodId: cash })).status).toBe(201);
+  for (const s of ["IN_PROGRESS", "DONE", "DELIVERED"]) expect((await call(admin).post(`/api/v1/service-orders/${delivered.id}/status`).send({ status: s })).status).toBe(200);
 
-  const late = (await call(admin).post("/api/service-orders").send({ serviceId: repair, price: 20000 })).body;
+  const late = (await call(admin).post("/api/v1/service-orders").send({ serviceId: repair, price: 20000 })).body;
   await prisma.serviceOrder.update({ where: { id: late.id }, data: { dueAt: new Date(Date.now() - 3 * 86_400_000) } });
 
-  const cancelled = (await call(admin).post("/api/service-orders").send({ serviceId: copy })).body;
-  expect((await call(admin).post(`/api/service-orders/${cancelled.id}/cancel`).send({ reason: "Erreur de saisie" })).status).toBe(200);
+  const cancelled = (await call(admin).post("/api/v1/service-orders").send({ serviceId: copy })).body;
+  expect((await call(admin).post(`/api/v1/service-orders/${cancelled.id}/cancel`).send({ reason: "Erreur de saisie" })).status).toBe(200);
   orders = { delivered, late, cancelled };
 });
 
@@ -58,7 +58,7 @@ afterAll(async () => {
 
 describe("Rapports des prestations", () => {
   it("journal : statut (dont retard), versé, reste dû, passé en créance ; annulées sans montant", async () => {
-    const r = await report("/api/reports/prestations-journal");
+    const r = await report("/api/v1/reports/prestations-journal");
     expect(r).toMatchObject({ key: "prestations-journal", title: "Prestations par période", truncated: false });
     expect(r.rows).toEqual([
       expect.objectContaining({
@@ -85,11 +85,11 @@ describe("Rapports des prestations", () => {
     ]);
     expect(r.totals).toEqual({ total: 160000, paid: 50000, due: 110000, credit: 90000 });
 
-    expect(numbers(await report("/api/reports/prestations-journal?etat=ouvertes"))).toEqual([orders.late.number]);
-    expect(numbers(await report("/api/reports/prestations-journal?etat=en_retard"))).toEqual([orders.late.number]);
-    expect(numbers(await report("/api/reports/prestations-journal?etat=impayees"))).toEqual([orders.delivered.number, orders.late.number]);
-    expect(numbers(await report("/api/reports/prestations-journal?etat=livrees"))).toEqual([orders.delivered.number]);
-    const cancelled = await report("/api/reports/prestations-journal?etat=annulees");
+    expect(numbers(await report("/api/v1/reports/prestations-journal?etat=ouvertes"))).toEqual([orders.late.number]);
+    expect(numbers(await report("/api/v1/reports/prestations-journal?etat=en_retard"))).toEqual([orders.late.number]);
+    expect(numbers(await report("/api/v1/reports/prestations-journal?etat=impayees"))).toEqual([orders.delivered.number, orders.late.number]);
+    expect(numbers(await report("/api/v1/reports/prestations-journal?etat=livrees"))).toEqual([orders.delivered.number]);
+    const cancelled = await report("/api/v1/reports/prestations-journal?etat=annulees");
     expect(numbers(cancelled)).toEqual([orders.cancelled.number]);
     expect(cancelled.filters).toEqual([
       expect.objectContaining({ label: "Période" }),
@@ -98,14 +98,14 @@ describe("Rapports des prestations", () => {
   });
 
   it("par service et par catégorie : nombre, livrées, annulées, montant, moyenne, reste dû", async () => {
-    const r = await report("/api/reports/prestations-services");
+    const r = await report("/api/v1/reports/prestations-services");
     expect(r.rows).toEqual([
       { label: "Réparation écran", category: "Réparation", count: 2, delivered: 1, cancelled: 0, total: 160000, paid: 50000, due: 110000, average: 80000 },
       { label: "Photocopie", category: "Sans catégorie", count: 0, delivered: 0, cancelled: 1, total: 0, paid: 0, due: 0, average: 0 },
     ]);
     expect(r.totals).toEqual({ count: 2, delivered: 1, cancelled: 1, total: 160000, paid: 50000, due: 110000, average: 80000 });
 
-    const byCategory = await report("/api/reports/prestations-services?regroupement=categorie");
+    const byCategory = await report("/api/v1/reports/prestations-services?regroupement=categorie");
     expect(byCategory.columns.map((c: { key: string }) => c.key)).not.toContain("category");
     expect(byCategory.rows.map((x: { label: string; total: number }) => [x.label, x.total])).toEqual([
       ["Réparation", 160000],
@@ -114,8 +114,8 @@ describe("Rapports des prestations", () => {
 
     // Exports.
     for (const key of ["prestations-journal", "prestations-services"]) {
-      expect((await call(admin).get(`/api/reports/${key}?format=pdf`)).status).toBe(200);
-      expect((await call(admin).get(`/api/reports/${key}?format=xlsx`)).status).toBe(200);
+      expect((await call(admin).get(`/api/v1/reports/${key}?format=pdf`)).status).toBe(200);
+      expect((await call(admin).get(`/api/v1/reports/${key}?format=xlsx`)).status).toBe(200);
     }
   });
 });

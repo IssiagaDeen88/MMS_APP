@@ -13,7 +13,7 @@ import type { Page } from "@/features/users/types";
 import { api } from "@/lib/api-client";
 
 // ---------------------------------------------------------------------------
-// Types (réponses de l'API /api/purchase-orders, /goods-receipts, /supplier-…)
+// Types (réponses de l'API /api/v1/purchase-orders, /goods-receipts, /supplier-…)
 // ---------------------------------------------------------------------------
 
 export interface PurchaseCompany {

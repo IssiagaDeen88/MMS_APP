@@ -17,7 +17,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   if (profile === "preview" || profile === "production") {
     const url = process.env.EXPO_PUBLIC_API_URL ?? "";
     if (!url.startsWith("https://")) {
-      throw new Error(`Profil « ${profile} » : définissez EXPO_PUBLIC_API_URL (adresse HTTPS de l'API, ex. https://api.exemple.gn/api) dans l'environnement EAS « ${profile} ».`);
+      throw new Error(`Profil « ${profile} » : définissez EXPO_PUBLIC_API_URL (adresse HTTPS de l'API, ex. https://api.exemple.gn/api/v1) dans l'environnement EAS « ${profile} ».`);
     }
   }
   const googleServicesFile = process.env.GOOGLE_SERVICES_JSON ?? (existsSync("./google-services.json") ? "./google-services.json" : undefined);

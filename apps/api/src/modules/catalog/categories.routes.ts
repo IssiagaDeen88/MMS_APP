@@ -38,7 +38,7 @@ async function assertParent(tx: Tx, companyId: string, parentId: string | null |
   }
 }
 
-/** GET /api/categories : liste à plat, avec le nombre de produits (actifs). */
+/** GET /api/v1/categories : liste à plat, avec le nombre de produits (actifs). */
 categoriesRouter.get("/", requirePermission("products.view"), async (req, res) => {
   const rows = await prisma.category.findMany({
     where: { companyId: getAuth(req).companyId },
@@ -54,7 +54,7 @@ categoriesRouter.get("/", requirePermission("products.view"), async (req, res) =
   res.json(rows.map(({ _count, ...c }) => ({ ...c, productsCount: _count.products, childrenCount: _count.children })));
 });
 
-/** POST /api/categories */
+/** POST /api/v1/categories */
 categoriesRouter.post("/", requirePermission("products.update"), async (req, res) => {
   const auth = getAuth(req);
   const input = categorySchema.parse(req.body);
@@ -71,7 +71,7 @@ categoriesRouter.post("/", requirePermission("products.update"), async (req, res
   res.status(201).json(category);
 });
 
-/** PATCH /api/categories/:id : nom, parent, activation. */
+/** PATCH /api/v1/categories/:id : nom, parent, activation. */
 categoriesRouter.patch("/:id", requirePermission("products.update"), async (req, res) => {
   const auth = getAuth(req);
   const id = idSchema.parse(req.params.id);
@@ -102,7 +102,7 @@ categoriesRouter.patch("/:id", requirePermission("products.update"), async (req,
   res.json(category);
 });
 
-/** DELETE /api/categories/:id : seulement si elle n'a ni produit (même archivé) ni sous-catégorie. */
+/** DELETE /api/v1/categories/:id : seulement si elle n'a ni produit (même archivé) ni sous-catégorie. */
 categoriesRouter.delete("/:id", requirePermission("products.update"), async (req, res) => {
   const auth = getAuth(req);
   const id = idSchema.parse(req.params.id);

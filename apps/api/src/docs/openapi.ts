@@ -15,43 +15,43 @@ function jsonSchema(schema: ZodType): JsonSchema {
 
 /** Nom lisible d'un module, pour regrouper les routes dans Swagger. */
 const TAGS: Record<string, string> = {
-  "/api/health": "Santé",
-  "/api/auth": "Connexion",
-  "/api/users": "Utilisateurs",
-  "/api/roles": "Rôles",
-  "/api/branches": "Paramètres",
-  "/api/settings": "Paramètres",
-  "/api/payment-methods": "Paramètres",
-  "/api/cash-registers": "Paramètres",
-  "/api/categories": "Produits",
-  "/api/units": "Produits",
-  "/api/products": "Produits",
-  "/api/stock": "Stock",
-  "/api/inventories": "Stock",
-  "/api/customers": "Clients",
-  "/api/suppliers": "Fournisseurs",
-  "/api/cash": "Caisse",
-  "/api/carts": "Caisse",
-  "/api/pos": "Caisse",
-  "/api/sales": "Ventes",
-  "/api/quotes": "Ventes",
-  "/api/receipts": "Ventes",
-  "/api/dashboard": "Tableau de bord et rapports",
-  "/api/reports": "Tableau de bord et rapports",
-  "/api/finance": "Finances",
-  "/api/audit": "Journal d'audit",
-  "/api/notifications": "Notifications",
-  "/api/offline": "Hors connexion (mobile)",
-  "/api/search": "Recherche",
-  "/api/service-categories": "Prestations",
-  "/api/services": "Prestations",
-  "/api/service-orders": "Prestations",
-  "/api/purchases": "Achats",
-  "/api/purchase-orders": "Achats",
-  "/api/goods-receipts": "Achats",
-  "/api/supplier-returns": "Achats",
-  "/api/supplier-invoices": "Achats",
-  "/api/supplier-payments": "Achats",
+  "/api/v1/health": "Santé",
+  "/api/v1/auth": "Connexion",
+  "/api/v1/users": "Utilisateurs",
+  "/api/v1/roles": "Rôles",
+  "/api/v1/branches": "Paramètres",
+  "/api/v1/settings": "Paramètres",
+  "/api/v1/payment-methods": "Paramètres",
+  "/api/v1/cash-registers": "Paramètres",
+  "/api/v1/categories": "Produits",
+  "/api/v1/units": "Produits",
+  "/api/v1/products": "Produits",
+  "/api/v1/stock": "Stock",
+  "/api/v1/inventories": "Stock",
+  "/api/v1/customers": "Clients",
+  "/api/v1/suppliers": "Fournisseurs",
+  "/api/v1/cash": "Caisse",
+  "/api/v1/carts": "Caisse",
+  "/api/v1/pos": "Caisse",
+  "/api/v1/sales": "Ventes",
+  "/api/v1/quotes": "Ventes",
+  "/api/v1/receipts": "Ventes",
+  "/api/v1/dashboard": "Tableau de bord et rapports",
+  "/api/v1/reports": "Tableau de bord et rapports",
+  "/api/v1/finance": "Finances",
+  "/api/v1/audit": "Journal d'audit",
+  "/api/v1/notifications": "Notifications",
+  "/api/v1/offline": "Hors connexion (mobile)",
+  "/api/v1/search": "Recherche",
+  "/api/v1/service-categories": "Prestations",
+  "/api/v1/services": "Prestations",
+  "/api/v1/service-orders": "Prestations",
+  "/api/v1/purchases": "Achats",
+  "/api/v1/purchase-orders": "Achats",
+  "/api/v1/goods-receipts": "Achats",
+  "/api/v1/supplier-returns": "Achats",
+  "/api/v1/supplier-invoices": "Achats",
+  "/api/v1/supplier-payments": "Achats",
 };
 
 const label = (code: PermissionCode) => `\`${code}\` (${PERMISSIONS[code].label})`;
@@ -151,9 +151,9 @@ function operation(route: MountedRoute, doc: RouteDoc) {
 const DESCRIPTION = `API de gestion de Micka Multi-Services (caisse, stock, clients, prestations, achats, finances), utilisée par le site Web et l'application mobile.
 
 ## Connexion
-1. \`POST /api/auth/login\` renvoie un **jeton d'accès** (\`accessToken\`, valable quelques minutes).
+1. \`POST /api/v1/auth/login\` renvoie un **jeton d'accès** (\`accessToken\`, valable quelques minutes).
 2. Chaque appel l'envoie dans l'en-tête \`Authorization: Bearer <jeton>\` (bouton **Authorize** ci-dessus).
-3. À expiration (\`401 TOKEN_EXPIRED\`), \`POST /api/auth/refresh\` en donne un nouveau : le Web utilise le cookie de session, le mobile envoie \`refreshToken\`.
+3. À expiration (\`401 TOKEN_EXPIRED\`), \`POST /api/v1/auth/refresh\` en donne un nouveau : le Web utilise le cookie de session, le mobile envoie \`refreshToken\`.
 
 Chaque route indique les **droits** nécessaires. L'administrateur de l'entreprise a tous les droits.
 
@@ -187,7 +187,7 @@ export function buildOpenApi(modules: readonly (readonly [string, Router])[], ve
     paths,
     components: {
       securitySchemes: {
-        bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT", description: "Jeton d'accès renvoyé par /api/auth/login." },
+        bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT", description: "Jeton d'accès renvoyé par /api/v1/auth/login." },
       },
       schemas: {
         Error: {

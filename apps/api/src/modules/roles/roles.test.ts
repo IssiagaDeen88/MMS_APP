@@ -21,12 +21,12 @@ afterAll(async () => {
 });
 
 async function createRole(auth: string, body: Record<string, unknown>) {
-  return request(app).post("/api/roles").set("Authorization", auth).send(body);
+  return request(app).post("/api/v1/roles").set("Authorization", auth).send(body);
 }
 
 describe("Lecture", () => {
   it("liste : le rôle système compte toutes les permissions", async () => {
-    const res = await request(app).get("/api/roles").set("Authorization", admin);
+    const res = await request(app).get("/api/v1/roles").set("Authorization", admin);
     expect(res.status).toBe(200);
     expect(res.body).toEqual([
       expect.objectContaining({ name: "Administrateur général", isSystem: true, usersCount: 1, permissionsCount: PERMISSION_CODES.length }),
@@ -34,7 +34,7 @@ describe("Lecture", () => {
   });
 
   it("modèles du cahier des charges (section 3.1)", async () => {
-    const res = await request(app).get("/api/roles/templates").set("Authorization", admin);
+    const res = await request(app).get("/api/v1/roles/templates").set("Authorization", admin);
     expect(res.body.map((t: { name: string }) => t.name)).toEqual([
       "Directeur",
       "Responsable commercial",
@@ -81,14 +81,14 @@ describe("Création et modification", () => {
     const user = await createUser({ username: "lecteur", password: "Lecteur2026x", permissions: [] });
     await prisma.userRole.create({ data: { userId: user.id, roleId: role.body.id } });
     const token = await bearerFor(app, "lecteur", "Lecteur2026x");
-    expect((await request(app).get("/api/roles").set("Authorization", token)).status).toBe(403);
+    expect((await request(app).get("/api/v1/roles").set("Authorization", token)).status).toBe(403);
 
     const res = await request(app)
-      .put(`/api/roles/${role.body.id}/permissions`)
+      .put(`/api/v1/roles/${role.body.id}/permissions`)
       .set("Authorization", admin)
       .send({ permissions: [{ code: "sales.view" }, { code: "roles.view" }] });
     expect(res.status).toBe(200);
-    expect((await request(app).get("/api/roles").set("Authorization", token)).status).toBe(200);
+    expect((await request(app).get("/api/v1/roles").set("Authorization", token)).status).toBe(200);
 
     const audit = await prisma.auditLog.findFirstOrThrow({ where: { action: "role.permissions_changed" } });
     expect(audit.before).toEqual({ permissions: ["sales.view:all"] });
@@ -100,10 +100,10 @@ describe("Création et modification", () => {
     const user = await createUser({ username: "gestion", password: "Gestion2026x", permissions: [] });
     await prisma.userRole.create({ data: { userId: user.id, roleId: role.body.id } });
     const token = await bearerFor(app, "gestion", "Gestion2026x");
-    expect((await request(app).get("/api/roles").set("Authorization", token)).status).toBe(200);
+    expect((await request(app).get("/api/v1/roles").set("Authorization", token)).status).toBe(200);
 
-    await request(app).patch(`/api/roles/${role.body.id}`).set("Authorization", admin).send({ isActive: false });
-    expect((await request(app).get("/api/roles").set("Authorization", token)).status).toBe(403);
+    await request(app).patch(`/api/v1/roles/${role.body.id}`).set("Authorization", admin).send({ isActive: false });
+    expect((await request(app).get("/api/v1/roles").set("Authorization", token)).status).toBe(403);
   });
 });
 
@@ -119,20 +119,20 @@ describe("Périmètre des données (section 3.4)", () => {
       ],
     });
     const token = await bearerFor(app, "cumul", "Cumul2026xx");
-    const me = await request(app).get("/api/auth/me").set("Authorization", token);
+    const me = await request(app).get("/api/v1/auth/me").set("Authorization", token);
     expect(me.body.scopes["sales.view"]).toBe("all");
   });
 });
 
 describe("Rôle système protégé", () => {
   it("ne peut être ni renommé, ni désactivé, ni restreint, ni supprimé", async () => {
-    const rename = await request(app).patch(`/api/roles/${systemRoleId}`).set("Authorization", admin).send({ name: "Chef" });
-    const disable = await request(app).patch(`/api/roles/${systemRoleId}`).set("Authorization", admin).send({ isActive: false });
+    const rename = await request(app).patch(`/api/v1/roles/${systemRoleId}`).set("Authorization", admin).send({ name: "Chef" });
+    const disable = await request(app).patch(`/api/v1/roles/${systemRoleId}`).set("Authorization", admin).send({ isActive: false });
     const restrict = await request(app)
-      .put(`/api/roles/${systemRoleId}/permissions`)
+      .put(`/api/v1/roles/${systemRoleId}/permissions`)
       .set("Authorization", admin)
       .send({ permissions: [] });
-    const remove = await request(app).delete(`/api/roles/${systemRoleId}`).set("Authorization", admin);
+    const remove = await request(app).delete(`/api/v1/roles/${systemRoleId}`).set("Authorization", admin);
     for (const res of [rename, disable, restrict, remove]) {
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe("SYSTEM_ROLE_PROTECTED");
@@ -140,7 +140,7 @@ describe("Rôle système protégé", () => {
 
     // La description reste modifiable.
     const descriptionUpdate = await request(app)
-      .patch(`/api/roles/${systemRoleId}`)
+      .patch(`/api/v1/roles/${systemRoleId}`)
       .set("Authorization", admin)
       .send({ description: "Direction générale" });
     expect(descriptionUpdate.status).toBe(200);
@@ -153,12 +153,12 @@ describe("Suppression", () => {
     const user = await createUser({ username: "temp", permissions: [] });
     await prisma.userRole.create({ data: { userId: user.id, roleId: role.body.id } });
 
-    const inUse = await request(app).delete(`/api/roles/${role.body.id}`).set("Authorization", admin);
+    const inUse = await request(app).delete(`/api/v1/roles/${role.body.id}`).set("Authorization", admin);
     expect(inUse.status).toBe(409);
     expect(inUse.body.error.code).toBe("ROLE_IN_USE");
 
     await prisma.userRole.deleteMany({ where: { roleId: role.body.id } });
-    expect((await request(app).delete(`/api/roles/${role.body.id}`).set("Authorization", admin)).status).toBe(204);
+    expect((await request(app).delete(`/api/v1/roles/${role.body.id}`).set("Authorization", admin)).status).toBe(204);
     expect(await prisma.auditLog.count({ where: { action: "role.delete" } })).toBe(1);
   });
 });

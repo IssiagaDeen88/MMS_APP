@@ -128,7 +128,7 @@ export async function setLogo(auth: AuthContext, body: unknown, meta: RequestMet
     // Le numéro de version force les navigateurs à recharger le nouveau logo.
     await tx.company.update({
       where: { id: auth.companyId },
-      data: { logoUrl: `/api/settings/logo/${auth.companyId}?v=${Date.now()}` },
+      data: { logoUrl: `/api/v1/settings/logo/${auth.companyId}?v=${Date.now()}` },
     });
     await writeAudit(
       {

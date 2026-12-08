@@ -37,8 +37,8 @@ Commandes à lancer dans `apps/mobile`, Expo arrêté.
    `pnpm dlx eas-cli@latest login`, puis `pnpm dlx eas-cli@latest init`.
 2. **Adresse de l'API** pour chaque environnement EAS :
    ```
-   pnpm dlx eas-cli@latest env:create --name EXPO_PUBLIC_API_URL --value https://<api-recette>/api --environment preview --visibility plaintext
-   pnpm dlx eas-cli@latest env:create --name EXPO_PUBLIC_API_URL --value https://<api-production>/api --environment production --visibility plaintext
+   pnpm dlx eas-cli@latest env:create --name EXPO_PUBLIC_API_URL --value https://<api-recette>/api/v1 --environment preview --visibility plaintext
+   pnpm dlx eas-cli@latest env:create --name EXPO_PUBLIC_API_URL --value https://<api-production>/api/v1 --environment production --visibility plaintext
    ```
 3. **Fichier Firebase**, en variable de type fichier, pour les environnements preview et production :
    `pnpm dlx eas-cli@latest env:create --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json --environment preview --environment production --visibility secret`.

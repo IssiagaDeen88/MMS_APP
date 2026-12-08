@@ -4,9 +4,9 @@ import { accessOf, type Access } from "./access.js";
 /** Route réellement montée dans Express, avec les droits contrôlés par ses middlewares. */
 export interface MountedRoute {
   method: "get" | "post" | "patch" | "put" | "delete";
-  /** Adresse complète au format Express, ex. /api/sales/:id/cancel */
+  /** Adresse complète au format Express, ex. /api/v1/sales/:id/cancel */
   path: string;
-  /** Adresse de montage du module, ex. /api/sales */
+  /** Adresse de montage du module, ex. /api/v1/sales */
   module: string;
   access: Access;
   /** Dernier middleware de la route (le traitement), pour retrouver son code. */
@@ -48,8 +48,8 @@ export function listRoutes(modules: readonly (readonly [string, Router])[]): Mou
   return routes;
 }
 
-/** Adresse au format OpenAPI : /api/sales/:id → /api/sales/{id} */
+/** Adresse au format OpenAPI : /api/v1/sales/:id → /api/v1/sales/{id} */
 export const openApiPath = (path: string) => path.replace(/:(\w+)/g, "{$1}");
 
-/** Clé du catalogue, ex. « POST /api/sales/{id}/cancel ». */
+/** Clé du catalogue, ex. « POST /api/v1/sales/{id}/cancel ». */
 export const routeKey = (r: { method: string; path: string }) => `${r.method.toUpperCase()} ${openApiPath(r.path)}`;

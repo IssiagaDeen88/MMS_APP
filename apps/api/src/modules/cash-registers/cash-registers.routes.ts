@@ -36,7 +36,7 @@ const duplicate = () =>
     { champ: "name", message: "Une caisse porte déjà ce nom dans cette agence." },
   ]);
 
-/** GET /api/cash-registers */
+/** GET /api/v1/cash-registers */
 cashRegistersRouter.get("/", requirePermission("settings.view"), async (req, res) => {
   const rows = await prisma.cashRegister.findMany({
     where: { branch: { companyId: getAuth(req).companyId } },
@@ -46,7 +46,7 @@ cashRegistersRouter.get("/", requirePermission("settings.view"), async (req, res
   res.json(rows.map(toDto));
 });
 
-/** GET /api/cash-registers/assignable-users : employés actifs à qui attribuer une caisse (administrateur). */
+/** GET /api/v1/cash-registers/assignable-users : employés actifs à qui attribuer une caisse (administrateur). */
 cashRegistersRouter.get("/assignable-users", requireSystemAdmin(), async (req, res) => {
   const rows = await prisma.user.findMany({
     where: { companyId: getAuth(req).companyId, status: "ACTIVE", roles: { none: { role: { isSystem: true } } } },
@@ -56,7 +56,7 @@ cashRegistersRouter.get("/assignable-users", requireSystemAdmin(), async (req, r
   res.json(rows);
 });
 
-/** PUT /api/cash-registers/:id/users : { userIds } — employés autorisés à ouvrir cette caisse (administrateur). */
+/** PUT /api/v1/cash-registers/:id/users : { userIds } — employés autorisés à ouvrir cette caisse (administrateur). */
 cashRegistersRouter.put("/:id/users", requireSystemAdmin("Seul l'administrateur attribue les caisses."), async (req, res) => {
   const auth = getAuth(req);
   const id = idSchema.parse(req.params.id);
@@ -93,7 +93,7 @@ cashRegistersRouter.put("/:id/users", requireSystemAdmin("Seul l'administrateur 
   res.json(toDto(row));
 });
 
-/** POST /api/cash-registers : { name, branchId? } (par défaut l'agence principale). */
+/** POST /api/v1/cash-registers : { name, branchId? } (par défaut l'agence principale). */
 cashRegistersRouter.post("/", requirePermission("settings.update"), async (req, res) => {
   const auth = getAuth(req);
   const input = cashRegisterSchema.parse(req.body);
@@ -121,7 +121,7 @@ cashRegistersRouter.post("/", requirePermission("settings.update"), async (req, 
   res.status(201).json(toDto(row));
 });
 
-/** PATCH /api/cash-registers/:id : nom, activation. */
+/** PATCH /api/v1/cash-registers/:id : nom, activation. */
 cashRegistersRouter.patch("/:id", requirePermission("settings.update"), async (req, res) => {
   const auth = getAuth(req);
   const id = idSchema.parse(req.params.id);

@@ -18,5 +18,5 @@ export function apiBaseUrl(): string {
   const fromEnv = process.env.EXPO_PUBLIC_API_URL;
   if (fromEnv) return fromEnv.replace(/\/$/, "");
   const host = devHost();
-  return host ? `http://${host}:${API_PORT}/api` : `http://localhost:${API_PORT}/api`;
+  return host ? `http://${host}:${API_PORT}/api/v1` : `http://localhost:${API_PORT}/api/v1`;
 }

@@ -18,12 +18,12 @@ let reply: (m: PushMessage) => PushTicket;
 
 /** Connexion mobile : jeton d'accès et jeton de session. */
 async function login(username: string, password = "Utilisateur2026") {
-  const res = await request(app).post("/api/auth/login").send({ login: username, password, client: "mobile" });
+  const res = await request(app).post("/api/v1/auth/login").send({ login: username, password, client: "mobile" });
   expect(res.status).toBe(200);
   return { bearer: `Bearer ${res.body.accessToken as string}`, refreshToken: res.body.refreshToken as string };
 }
 const register = (bearer: string, token: string) =>
-  request(app).post("/api/notifications/devices").set("Authorization", bearer).send({ token, platform: "android" });
+  request(app).post("/api/v1/notifications/devices").set("Authorization", bearer).send({ token, platform: "android" });
 const ping = (userId: string, title = "Rupture : Riz 25 kg") =>
   notify(prisma, { companyId, type: "stock_out", title, body: "Il reste 0.", link: "/produits/123", to: { userIds: [userId] } });
 
@@ -51,7 +51,7 @@ describe("Notifications push", () => {
     const v = await login("vendeur");
 
     expect((await register(v.bearer, "n'importe quoi")).status).toBe(400);
-    expect((await request(app).post("/api/notifications/devices").send({ token: TOKEN_A, platform: "android" })).status).toBe(401);
+    expect((await request(app).post("/api/v1/notifications/devices").send({ token: TOKEN_A, platform: "android" })).status).toBe(401);
     expect((await register(v.bearer, TOKEN_A)).status).toBe(204);
     expect((await register(v.bearer, TOKEN_A)).status).toBe(204); // idempotent
     const device = await prisma.pushDevice.findUniqueOrThrow({ where: { token: TOKEN_A } });
@@ -64,9 +64,9 @@ describe("Notifications push", () => {
     expect((await prisma.pushDevice.findUniqueOrThrow({ where: { token: TOKEN_A } })).userId).toBe(caissier.id);
 
     // Retrait : seulement par son propriétaire.
-    expect((await request(app).post("/api/notifications/devices/remove").set("Authorization", v.bearer).send({ token: TOKEN_A })).status).toBe(204);
+    expect((await request(app).post("/api/v1/notifications/devices/remove").set("Authorization", v.bearer).send({ token: TOKEN_A })).status).toBe(204);
     expect(await prisma.pushDevice.count()).toBe(1);
-    expect((await request(app).post("/api/notifications/devices/remove").set("Authorization", c.bearer).send({ token: TOKEN_A })).status).toBe(204);
+    expect((await request(app).post("/api/v1/notifications/devices/remove").set("Authorization", c.bearer).send({ token: TOKEN_A })).status).toBe(204);
     expect(await prisma.pushDevice.count()).toBe(0);
   });
 
@@ -99,7 +99,7 @@ describe("Notifications push", () => {
     await register(v.bearer, TOKEN_A);
 
     // Renouvellement : nouvelle session, l'appareil la suit et reçoit toujours.
-    const refreshed = await request(app).post("/api/auth/refresh").send({ client: "mobile", refreshToken: v.refreshToken });
+    const refreshed = await request(app).post("/api/v1/auth/refresh").send({ client: "mobile", refreshToken: v.refreshToken });
     expect(refreshed.status).toBe(200);
     const device = await prisma.pushDevice.findUniqueOrThrow({ where: { token: TOKEN_A }, include: { session: true } });
     expect(device.session.revokedAt).toBeNull();
@@ -120,7 +120,7 @@ describe("Notifications push", () => {
     // Déconnexion : l'appareil est oublié.
     const again = await login("vendeur");
     await register(again.bearer, TOKEN_A);
-    expect((await request(app).post("/api/auth/logout").send({ refreshToken: again.refreshToken })).status).toBe(204);
+    expect((await request(app).post("/api/v1/auth/logout").send({ refreshToken: again.refreshToken })).status).toBe(204);
     expect(await prisma.pushDevice.count()).toBe(0);
     expect(sent).toHaveLength(1);
   });

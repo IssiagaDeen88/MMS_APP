@@ -255,14 +255,14 @@ async function setup(admin: Actor) {
   const rules: Record<string, number> = {};
   if (Number(company.defaultMaxDiscountPct) === 0) rules.defaultMaxDiscountPct = 10;
   if (Number(company.expenseApprovalThreshold) === 0) rules.expenseApprovalThreshold = 500000;
-  if (Object.keys(rules).length) await api(admin, "patch", "/api/settings", rules);
+  if (Object.keys(rules).length) await api(admin, "patch", "/api/v1/settings", rules);
 
   // Rôles (modèles du cahier des charges).
   const roleIds: Record<string, string> = {};
   for (const t of ROLE_TEMPLATES) {
     const existing = await prisma.role.findFirst({ where: { companyId: admin.companyId, name: t.name } });
     const permissions = t.key === "cashier" ? [...t.permissions, ...CASHIER_EXTRA.map((code) => ({ code, scope: "all" as const }))] : t.permissions;
-    roleIds[t.key] = existing?.id ?? (await api(admin, "post", "/api/roles", { name: t.name, description: t.description, permissions })).id;
+    roleIds[t.key] = existing?.id ?? (await api(admin, "post", "/api/v1/roles", { name: t.name, description: t.description, permissions })).id;
   }
 
   // Utilisateurs (mot de passe de démonstration, pas de changement forcé).
@@ -279,7 +279,7 @@ async function setup(admin: Actor) {
   for (const [username, fullName, role] of people) {
     let user = await prisma.user.findUnique({ where: { username } });
     if (!user) {
-      const created = await api(admin, "post", "/api/users", { fullName, username, roleIds: [roleIds[role]] });
+      const created = await api(admin, "post", "/api/v1/users", { fullName, username, roleIds: [roleIds[role]] });
       user = await prisma.user.update({ where: { id: created.user.id }, data: { passwordHash, mustChangePassword: false } });
     }
     users[username] = await actorFor(user.id, fullName);
@@ -289,17 +289,17 @@ async function setup(admin: Actor) {
   const registers: string[] = [];
   for (const name of ["Caisse 1", "Caisse 2"]) {
     const existing = await prisma.cashRegister.findFirst({ where: { name, branch: { companyId: admin.companyId } } });
-    registers.push(existing?.id ?? (await api(admin, "post", "/api/cash-registers", { name })).id);
+    registers.push(existing?.id ?? (await api(admin, "post", "/api/v1/cash-registers", { name })).id);
   }
   // Caisses attribuées : Caisse 1 → caissier 1, Caisse 2 → caissier 2.
-  await api(admin, "put", `/api/cash-registers/${registers[0]}/users`, { userIds: [users.caissier1!.id] });
-  await api(admin, "put", `/api/cash-registers/${registers[1]}/users`, { userIds: [users.caissier2!.id] });
+  await api(admin, "put", `/api/v1/cash-registers/${registers[0]}/users`, { userIds: [users.caissier1!.id] });
+  await api(admin, "put", `/api/v1/cash-registers/${registers[1]}/users`, { userIds: [users.caissier2!.id] });
 
   // Unités et catégories (réutilisées si elles existent déjà).
   const units = new Map((await prisma.unit.findMany({ where: { companyId: admin.companyId } })).map((u) => [u.name, u.id]));
-  if (!units.has("Pièce")) for (const u of (await api(admin, "post", "/api/units/common", {})).units as { name: string; id: string }[]) units.set(u.name, u.id);
+  if (!units.has("Pièce")) for (const u of (await api(admin, "post", "/api/v1/units/common", {})).units as { name: string; id: string }[]) units.set(u.name, u.id);
   const categories = new Map((await prisma.category.findMany({ where: { companyId: admin.companyId } })).map((c) => [c.name, c.id]));
-  for (const name of new Set(PRODUCTS.map((p) => p[1]))) if (!categories.has(name)) categories.set(name, (await api(admin, "post", "/api/categories", { name })).id);
+  for (const name of new Set(PRODUCTS.map((p) => p[1]))) if (!categories.has(name)) categories.set(name, (await api(admin, "post", "/api/v1/categories", { name })).id);
 
   // Produits avec stock de départ.
   const products = new Map<string, { id: string; def: ProductDef }>();
@@ -308,24 +308,24 @@ async function setup(admin: Actor) {
     const existing = await prisma.product.findFirst({ where: { companyId: admin.companyId, name } });
     const id =
       existing?.id ??
-      (await api(admin, "post", "/api/products", { name, categoryId: categories.get(cat), unitId: units.get(unit), purchasePrice, salePrice, alertThreshold, initialStock: { quantity: stock, unitCost: purchasePrice } })).id;
+      (await api(admin, "post", "/api/v1/products", { name, categoryId: categories.get(cat), unitId: units.get(unit), purchasePrice, salePrice, alertThreshold, initialStock: { quantity: stock, unitCost: purchasePrice } })).id;
     products.set(name, { id, def });
   }
 
   const suppliers = new Map<string, string>();
-  for (const s of SUPPLIERS) suppliers.set(s.name, (await api(admin, "post", "/api/suppliers", { name: s.name, phone: s.phone, address: s.address, allowDuplicatePhone: true })).id);
+  for (const s of SUPPLIERS) suppliers.set(s.name, (await api(admin, "post", "/api/v1/suppliers", { name: s.name, phone: s.phone, address: s.address, allowDuplicatePhone: true })).id);
   const customers: { id: string; name: string; credit: number }[] = [];
-  for (const c of CUSTOMERS) customers.push({ id: (await api(admin, "post", "/api/customers", { name: c.name, phone: c.phone, address: c.address, creditLimit: c.credit, allowDuplicatePhone: true })).id, name: c.name, credit: c.credit });
+  for (const c of CUSTOMERS) customers.push({ id: (await api(admin, "post", "/api/v1/customers", { name: c.name, phone: c.phone, address: c.address, creditLimit: c.credit, allowDuplicatePhone: true })).id, name: c.name, credit: c.credit });
 
   // Catalogue des services.
   const serviceCategories = new Map<string, string>();
-  for (const name of new Set(SERVICE_CATALOG.map((s) => s[0]))) serviceCategories.set(name, (await api(admin, "post", "/api/service-categories", { name })).id);
+  for (const name of new Set(SERVICE_CATALOG.map((s) => s[0]))) serviceCategories.set(name, (await api(admin, "post", "/api/v1/service-categories", { name })).id);
   const services: { id: string; name: string; price: number }[] = [];
-  for (const [cat, name, price, description] of SERVICE_CATALOG) services.push({ id: (await api(admin, "post", "/api/services", { name, categoryId: serviceCategories.get(cat), price, description })).id, name, price });
+  for (const [cat, name, price, description] of SERVICE_CATALOG) services.push({ id: (await api(admin, "post", "/api/v1/services", { name, categoryId: serviceCategories.get(cat), price, description })).id, name, price });
 
   // Catégories de dépenses et modes de paiement.
   const expenseCategories = new Map<string, string>();
-  for (const name of EXPENSE_CATEGORIES) expenseCategories.set(name, (await api(admin, "post", "/api/finance/expense-categories", { name })).id);
+  for (const name of EXPENSE_CATEGORIES) expenseCategories.set(name, (await api(admin, "post", "/api/v1/finance/expense-categories", { name })).id);
   const methods = Object.fromEntries((await prisma.paymentMethod.findMany({ where: { companyId: admin.companyId, isActive: true } })).map((m) => [m.name, m.id])) as Record<string, string>;
 
   return { users, registers, products, suppliers, customers, services, expenseCategories, methods };
@@ -359,7 +359,7 @@ async function main() {
   console.log("2/3 Soldes de départ…");
   const OPENING: [string, number][] = [["Espèces", 2000000], ["Orange Money", 1500000], ["MTN MoMo", 800000], ["Virement", 15000000]];
   for (const [m, amount] of OPENING) {
-    await at(dayAt(DAYS + 1, 8), () => attempt(`Solde de départ ${m}`, () => api(admin, "post", "/api/finance/adjustments", { paymentMethodId: methods[m], type: "opening_balance", direction: "in", amount, reason: "Argent présent au démarrage" })));
+    await at(dayAt(DAYS + 1, 8), () => attempt(`Solde de départ ${m}`, () => api(admin, "post", "/api/v1/finance/adjustments", { paymentMethodId: methods[m], type: "opening_balance", direction: "in", amount, reason: "Argent présent au démarrage" })));
   }
 
   const soldOnCredit: { saleId: string; customerId: string }[] = [];
@@ -382,7 +382,7 @@ async function main() {
     for (const c of cashiers) {
       const t = dayAt(daysAgo, 8, c.index * 10);
       if (!inPast(t)) continue;
-      const s = await at(t, () => attempt("Ouverture de caisse", () => api(c.actor, "post", "/api/cash/sessions", { cashRegisterId: c.register, openingFloat: 200000 })));
+      const s = await at(t, () => attempt("Ouverture de caisse", () => api(c.actor, "post", "/api/v1/cash/sessions", { cashRegisterId: c.register, openingFloat: 200000 })));
       c.session = s?.id;
     }
     const active = cashiers.filter((c) => c.session);
@@ -395,7 +395,7 @@ async function main() {
         const t = dayAt(daysAgo, 8, minutes);
         if (!inPast(t)) break;
         await at(t, async () => {
-          const cart = await api(c.actor, "get", "/api/carts/current");
+          const cart = await api(c.actor, "get", "/api/v1/carts/current");
           try {
             const lines = int(1, 3);
             const chosen = new Set<string>();
@@ -405,17 +405,17 @@ async function main() {
               if (!name || chosen.has(name)) continue;
               chosen.add(name);
               const qty = Math.min(stock.get(name)!, products.get(name)!.def[4] > 100000 ? 1 : int(1, 3));
-              body = await api(c.actor, "post", `/api/carts/${cart.id}/items`, { productId: products.get(name)!.id, quantity: qty });
+              body = await api(c.actor, "post", `/api/v1/carts/${cart.id}/items`, { productId: products.get(name)!.id, quantity: qty });
             }
             if (!body.lines?.length) return;
             const credit = chance(0.08);
             const customer = credit ? pick(customers.filter((x) => x.credit > 0)) : chance(0.25) ? pick(customers) : null;
-            if (customer) body = await api(c.actor, "patch", `/api/carts/${cart.id}`, { customerId: customer.id });
-            if (chance(0.06)) body = await api(c.actor, "patch", `/api/carts/${cart.id}`, { discount: { type: "percent", value: 5 } });
+            if (customer) body = await api(c.actor, "patch", `/api/v1/carts/${cart.id}`, { customerId: customer.id });
+            if (chance(0.06)) body = await api(c.actor, "patch", `/api/v1/carts/${cart.id}`, { discount: { type: "percent", value: 5 } });
             const total: number = body.totals.total;
             const method = pick(["Espèces", "Espèces", "Espèces", "Espèces", "Espèces", "Espèces", "Orange Money", "Orange Money", "MTN MoMo"]);
             const paid = credit && customer ? round(total * pick([0, 0.3, 0.5]), 1000) : total;
-            const sale = await api(c.actor, "post", `/api/carts/${cart.id}/checkout`, { expectedTotal: total, payments: paid > 0 ? [pay(method, paid)] : [] });
+            const sale = await api(c.actor, "post", `/api/v1/carts/${cart.id}/checkout`, { expectedTotal: total, payments: paid > 0 ? [pay(method, paid)] : [] });
             salesCount++;
             for (const item of sale.items as { productId: string; quantity: number }[]) {
               const name = nameOf.get(item.productId);
@@ -425,7 +425,7 @@ async function main() {
             recentSales.push({ id: sale.id, seller: c.actor, daysAgo, register: c.index, items: (sale.items as { id: string; quantity: number; productId: string }[]).map((x) => ({ id: x.id, quantity: Number(x.quantity), name: nameOf.get(x.productId) ?? "" })) });
           } catch (err) {
             warnings.push(`Vente ${label} : ${(err as Error).message}`);
-            await api(c.actor, "post", `/api/carts/${cart.id}/abandon`).catch(() => undefined);
+            await api(c.actor, "post", `/api/v1/carts/${cart.id}/abandon`).catch(() => undefined);
           }
         });
       }
@@ -438,12 +438,12 @@ async function main() {
       const item = s.items[0]!;
       const t = dayAt(daysAgo, 17, 10);
       if (inPast(t))
-        await at(t, () => attempt("Retour", () => api(s.seller, "post", `/api/sales/${s.id}/returns`, { reason: pick(["Produit défectueux", "Erreur de produit", "Emballage abîmé"]), items: [{ saleItemId: item.id, quantity: 1, restock: chance(0.5) }], refund: { paymentMethodId: methods["Espèces"] } })));
+        await at(t, () => attempt("Retour", () => api(s.seller, "post", `/api/v1/sales/${s.id}/returns`, { reason: pick(["Produit défectueux", "Erreur de produit", "Emballage abîmé"]), items: [{ saleItemId: item.id, quantity: 1, restock: chance(0.5) }], refund: { paymentMethodId: methods["Espèces"] } })));
     }
     if (todays.length > 3 && daysAgo % 9 === 4) {
       const s = todays[todays.length - 1]!;
       const t = dayAt(daysAgo, 17, 30);
-      if (inPast(t)) await at(t, () => attempt("Annulation", () => api(s.seller, "post", `/api/sales/${s.id}/cancel`, { reason: "Erreur de saisie, vente refaite" })));
+      if (inPast(t)) await at(t, () => attempt("Annulation", () => api(s.seller, "post", `/api/v1/sales/${s.id}/cancel`, { reason: "Erreur de saisie, vente refaite" })));
     }
 
     // Règlement de créances par les clients.
@@ -453,7 +453,7 @@ async function main() {
         if (balance <= 0) continue;
         const t = dayAt(daysAgo, 16, int(0, 50));
         if (!inPast(t)) continue;
-        await at(t, () => attempt("Règlement client", () => api(active[0]!.actor, "post", `/api/customers/${debtor}/payments`, pay(pick(["Espèces", "Orange Money"]), Math.min(balance, round(balance * pick([0.5, 1]), 1000) || balance)))));
+        await at(t, () => attempt("Règlement client", () => api(active[0]!.actor, "post", `/api/v1/customers/${debtor}/payments`, pay(pick(["Espèces", "Orange Money"]), Math.min(balance, round(balance * pick([0.5, 1]), 1000) || balance)))));
       }
     }
 
@@ -462,11 +462,11 @@ async function main() {
       const t = dayAt(daysAgo, 11, 15);
       if (inPast(t))
         await at(t, async () => {
-          const cart = await api(users.commercial!, "get", "/api/carts/current");
+          const cart = await api(users.commercial!, "get", "/api/v1/carts/current");
           await attempt("Devis", async () => {
-            for (const name of ["Rame de papier A4", "Stylo à bille bleu", "Cahier 100 pages"]) await api(users.commercial!, "post", `/api/carts/${cart.id}/items`, { productId: products.get(name)!.id, quantity: name === "Rame de papier A4" ? 10 : 50 });
-            await api(users.commercial!, "patch", `/api/carts/${cart.id}`, { customerId: customers.find((x) => x.name.startsWith("École"))!.id });
-            return api(users.commercial!, "post", `/api/carts/${cart.id}/quote`, { validityDays: 15, note: "Fournitures de la rentrée" });
+            for (const name of ["Rame de papier A4", "Stylo à bille bleu", "Cahier 100 pages"]) await api(users.commercial!, "post", `/api/v1/carts/${cart.id}/items`, { productId: products.get(name)!.id, quantity: name === "Rame de papier A4" ? 10 : 50 });
+            await api(users.commercial!, "patch", `/api/v1/carts/${cart.id}`, { customerId: customers.find((x) => x.name.startsWith("École"))!.id });
+            return api(users.commercial!, "post", `/api/v1/carts/${cart.id}/quote`, { validityDays: 15, note: "Fournitures de la rentrée" });
           });
         });
     }
@@ -479,7 +479,7 @@ async function main() {
         const customer = chance(0.8) ? pick(customers) : null;
         const order = await at(t, () =>
           attempt("Prestation", () =>
-            api(admin, "post", "/api/service-orders", { serviceId: service.id, customerId: customer?.id ?? null, assignedToId: users.technicien!.id, description: pick(["Travail urgent", "Client régulier", "À faire avec soin", "Appeler le client à la fin"]) }),
+            api(admin, "post", "/api/v1/service-orders", { serviceId: service.id, customerId: customer?.id ?? null, assignedToId: users.technicien!.id, description: pick(["Travail urgent", "Client régulier", "À faire avec soin", "Appeler le client à la fin"]) }),
           ),
         );
         if (order) {
@@ -489,7 +489,7 @@ async function main() {
           // Acompte de la moitié, encaissé à la caisse.
           if (active.length && service.price >= 50000 && chance(0.7)) {
             const deposit = round(service.price / 2, 5000);
-            const ok = await at(new Date(t.getTime() + 5 * 60_000), () => attempt("Acompte", () => api(active[0]!.actor, "post", `/api/service-orders/${order.id}/payments`, pay("Espèces", deposit))));
+            const ok = await at(new Date(t.getTime() + 5 * 60_000), () => attempt("Acompte", () => api(active[0]!.actor, "post", `/api/v1/service-orders/${order.id}/payments`, pay("Espèces", deposit))));
             if (ok) o.paid = deposit;
           }
         }
@@ -508,31 +508,31 @@ async function main() {
         const onCredit = o.customerId && customers.find((x) => x.id === o.customerId)!.credit - debt >= rest && chance(0.3);
         if (rest > 0 && !onCredit) {
           if (!active.length) continue;
-          const ok = await at(t, () => attempt("Solde de prestation", () => api(active[0]!.actor, "post", `/api/service-orders/${o.id}/payments`, pay(pick(["Espèces", "Orange Money"]), rest))));
+          const ok = await at(t, () => attempt("Solde de prestation", () => api(active[0]!.actor, "post", `/api/v1/service-orders/${o.id}/payments`, pay(pick(["Espèces", "Orange Money"]), rest))));
           if (!ok) continue;
           o.paid = o.price;
         }
       }
       // Livraison avec un reste à payer (à crédit) : réservée à qui a le droit de vendre à crédit.
       const by = next === "DELIVERED" && o.paid < o.price ? admin : users.technicien!;
-      const done = await at(new Date(t.getTime() + 60_000), () => attempt("Statut de prestation", () => api(by, "post", `/api/service-orders/${o.id}/status`, { status: next })));
+      const done = await at(new Date(t.getTime() + 60_000), () => attempt("Statut de prestation", () => api(by, "post", `/api/v1/service-orders/${o.id}/status`, { status: next })));
       if (done) o.status = next;
     }
     // Une prestation annulée : acompte versé le matin, remboursé l'après-midi.
     if (daysAgo === 5 && active.length) {
       const service = services.find((x) => x.name.startsWith("Remplacement d'écran"))!;
       const order = await at(dayAt(daysAgo, 9, 30), () =>
-        attempt("Prestation annulée", () => api(admin, "post", "/api/service-orders", { serviceId: service.id, customerId: customers[4]!.id, assignedToId: users.technicien!.id, description: "Écran Samsung A12 cassé" })),
+        attempt("Prestation annulée", () => api(admin, "post", "/api/v1/service-orders", { serviceId: service.id, customerId: customers[4]!.id, assignedToId: users.technicien!.id, description: "Écran Samsung A12 cassé" })),
       );
       if (order) {
-        await at(dayAt(daysAgo, 9, 35), () => attempt("Acompte", () => api(active[0]!.actor, "post", `/api/service-orders/${order.id}/payments`, pay("Espèces", 100000))));
+        await at(dayAt(daysAgo, 9, 35), () => attempt("Acompte", () => api(active[0]!.actor, "post", `/api/v1/service-orders/${order.id}/payments`, pay("Espèces", 100000))));
         // Le remboursement sort d'une caisse ouverte par celui qui annule (Caisse 2, libre ce jour-là).
-        const own = await at(dayAt(daysAgo, 15, 15), () => attempt("Ouverture de caisse", () => api(admin, "post", "/api/cash/sessions", { cashRegisterId: registers[1], openingFloat: 100000 })));
-        await at(dayAt(daysAgo, 15, 20), () => attempt("Annulation de prestation", () => api(admin, "post", `/api/service-orders/${order.id}/cancel`, { reason: "Le client a renoncé (pièce trop chère)", refund: { paymentMethodId: methods["Espèces"] } })));
+        const own = await at(dayAt(daysAgo, 15, 15), () => attempt("Ouverture de caisse", () => api(admin, "post", "/api/v1/cash/sessions", { cashRegisterId: registers[1], openingFloat: 100000 })));
+        await at(dayAt(daysAgo, 15, 20), () => attempt("Annulation de prestation", () => api(admin, "post", `/api/v1/service-orders/${order.id}/cancel`, { reason: "Le client a renoncé (pièce trop chère)", refund: { paymentMethodId: methods["Espèces"] } })));
         if (own) {
-          const current = await api(admin, "get", "/api/cash/sessions/current");
+          const current = await api(admin, "get", "/api/v1/cash/sessions/current");
           const counts = (current.session.methods as { paymentMethodId: string; expected: number }[]).map((m) => ({ paymentMethodId: m.paymentMethodId, declaredAmount: Math.max(0, m.expected) }));
-          await at(dayAt(daysAgo, 15, 30), () => attempt("Clôture", () => api(admin, "post", `/api/cash/sessions/${own.id}/close`, { counts })));
+          await at(dayAt(daysAgo, 15, 30), () => attempt("Clôture", () => api(admin, "post", `/api/v1/cash/sessions/${own.id}/close`, { counts })));
         }
       }
     }
@@ -543,12 +543,12 @@ async function main() {
         const lines = [...products].filter(([name, p]) => s.cats.includes(p.def[1]) && RESTOCKED.has(name) && (stock.get(name) ?? 0) < p.def[6] * 0.8);
         if (!lines.length) continue;
         const items = lines.map(([name, p]) => ({ productId: p.id, quantity: Math.max(1, Math.round(p.def[6] - (stock.get(name) ?? 0))), unitCost: p.def[3] }));
-        const po = await at(dayAt(daysAgo, 9, 10), () => attempt("Commande fournisseur", () => api(users.stock!, "post", "/api/purchase-orders", { supplierId: suppliers.get(s.name), items })));
+        const po = await at(dayAt(daysAgo, 9, 10), () => attempt("Commande fournisseur", () => api(users.stock!, "post", "/api/v1/purchase-orders", { supplierId: suppliers.get(s.name), items })));
         if (!po) continue;
-        await at(dayAt(daysAgo, 9, 40), () => attempt("Validation de commande", () => api(admin, "post", `/api/purchase-orders/${po.id}/order`, {})));
-        const detail = await api(admin, "get", `/api/purchase-orders/${po.id}`);
+        await at(dayAt(daysAgo, 9, 40), () => attempt("Validation de commande", () => api(admin, "post", `/api/v1/purchase-orders/${po.id}/order`, {})));
+        const detail = await api(admin, "get", `/api/v1/purchase-orders/${po.id}`);
         const receipt = await at(dayAt(daysAgo - 1, 10, 0), () =>
-          attempt("Réception", () => api(users.stock!, "post", "/api/goods-receipts", { purchaseOrderId: po.id, items: (detail.items as { id: string; quantity: number }[]).map((x) => ({ purchaseOrderItemId: x.id, quantity: Number(x.quantity) })) })),
+          attempt("Réception", () => api(users.stock!, "post", "/api/v1/goods-receipts", { purchaseOrderId: po.id, items: (detail.items as { id: string; quantity: number }[]).map((x) => ({ purchaseOrderItemId: x.id, quantity: Number(x.quantity) })) })),
         );
         if (!receipt) continue;
         for (const [name, p] of lines) stock.set(name, (stock.get(name) ?? 0) + Math.max(1, Math.round(p.def[6] - (stock.get(name) ?? 0))));
@@ -556,12 +556,12 @@ async function main() {
         const invoiceDay = dayAt(daysAgo - 1, 15, 0);
         const invoice = await at(invoiceDay, () =>
           attempt("Facture fournisseur", () =>
-            api(admin, "post", "/api/supplier-invoices", { supplierId: suppliers.get(s.name), goodsReceiptId: receipt.id, reference: `F-${int(1000, 9999)}`, invoiceDate: ymd(invoiceDay), dueDate: ymd(dayAt(daysAgo - 15, 0)), amount }),
+            api(admin, "post", "/api/v1/supplier-invoices", { supplierId: suppliers.get(s.name), goodsReceiptId: receipt.id, reference: `F-${int(1000, 9999)}`, invoiceDate: ymd(invoiceDay), dueDate: ymd(dayAt(daysAgo - 15, 0)), amount }),
           ),
         );
         if (invoice && chance(0.75)) {
           const part = chance(0.5) ? amount : round(amount * 0.5, 1000);
-          await at(dayAt(daysAgo - 1, 16, 0), () => attempt("Règlement fournisseur", () => api(admin, "post", "/api/supplier-payments", { supplierId: suppliers.get(s.name), supplierInvoiceId: invoice.id, ...pay(pick(["Virement", "Orange Money"]), part) })));
+          await at(dayAt(daysAgo - 1, 16, 0), () => attempt("Règlement fournisseur", () => api(admin, "post", "/api/v1/supplier-payments", { supplierId: suppliers.get(s.name), supplierInvoiceId: invoice.id, ...pay(pick(["Virement", "Orange Money"]), part) })));
         }
       }
     }
@@ -570,7 +570,7 @@ async function main() {
     const expense = (cat: string, m: string, amount: number, description: string, hour = 12) => {
       const t = dayAt(daysAgo, hour, int(0, 50));
       if (!inPast(t)) return Promise.resolve(null);
-      return at(t, () => attempt(`Dépense ${cat}`, () => api(admin, "post", "/api/finance/expenses", { categoryId: expenseCategories.get(cat), ...pay(m, amount), description, expenseDate: ymd(t) })));
+      return at(t, () => attempt(`Dépense ${cat}`, () => api(admin, "post", "/api/v1/finance/expenses", { categoryId: expenseCategories.get(cat), ...pay(m, amount), description, expenseDate: ymd(t) })));
     };
     if (daysAgo % 3 === 0) await expense("Carburant groupe électrogène", "Espèces", pick([150000, 200000, 250000]), "Gasoil pour le groupe électrogène");
     if (daysAgo % 5 === 2) await expense("Transport", "Espèces", pick([30000, 50000, 75000]), "Transport de marchandises");
@@ -586,24 +586,24 @@ async function main() {
       // Dépenses au-delà du seuil, saisies par une caissière : en attente de validation.
       for (const [cat, amount, description] of [["Entretien et réparations", 750000, "Réparation du climatiseur"], ["Fournitures internes", 1800000, "Achat d'une imprimante laser"]] as const) {
         const t = dayAt(daysAgo, 13, int(0, 50));
-        await at(t, () => attempt("Dépense à valider", () => api(users.caissier1!, "post", "/api/finance/expenses", { categoryId: expenseCategories.get(cat), ...pay("Virement", amount), description, expenseDate: ymd(t) })));
+        await at(t, () => attempt("Dépense à valider", () => api(users.caissier1!, "post", "/api/v1/finance/expenses", { categoryId: expenseCategories.get(cat), ...pay("Virement", amount), description, expenseDate: ymd(t) })));
       }
     }
     if (daysAgo % 8 === 3) {
       const t = dayAt(daysAgo, 12, 30);
-      if (inPast(t)) await at(t, () => attempt("Transfert", () => api(admin, "post", "/api/finance/transfers", { fromPaymentMethodId: methods["Orange Money"], toPaymentMethodId: methods["Espèces"], amount: 300000, reference: ref("RET"), note: "Retrait Orange Money" })));
+      if (inPast(t)) await at(t, () => attempt("Transfert", () => api(admin, "post", "/api/v1/finance/transfers", { fromPaymentMethodId: methods["Orange Money"], toPaymentMethodId: methods["Espèces"], amount: 300000, reference: ref("RET"), note: "Retrait Orange Money" })));
     }
 
     // Clôture le soir (petits écarts parfois) et validation par l'administrateur. Aujourd'hui : caisses ouvertes.
     if (!isToday) {
       for (const c of active) {
-        const current = await api(c.actor, "get", "/api/cash/sessions/current");
+        const current = await api(c.actor, "get", "/api/v1/cash/sessions/current");
         const diff = chance(0.15) ? pick([-5000, -2000, 1000]) : 0;
         const counts = (current.session.methods as { paymentMethodId: string; name: string; expected: number }[]).map((m) => ({ paymentMethodId: m.paymentMethodId, declaredAmount: Math.max(0, m.expected + (m.name === "Espèces" ? diff : 0)) }));
-        await at(dayAt(daysAgo, 18, 30 + c.index * 5), () => attempt("Clôture", () => api(c.actor, "post", `/api/cash/sessions/${c.session}/close`, { counts, ...(diff !== 0 && { note: diff < 0 ? "Manque constaté au comptage" : "Surplus constaté au comptage" }) })));
+        await at(dayAt(daysAgo, 18, 30 + c.index * 5), () => attempt("Clôture", () => api(c.actor, "post", `/api/v1/cash/sessions/${c.session}/close`, { counts, ...(diff !== 0 && { note: diff < 0 ? "Manque constaté au comptage" : "Surplus constaté au comptage" }) })));
         // Sans écart, la clôture est validée d'office ; avec un écart, le responsable la valide.
         const status = (await prisma.cashSession.findUnique({ where: { id: c.session! }, select: { status: true } }))?.status;
-        if (status === "CLOSED") await at(dayAt(daysAgo, 19, c.index * 5), () => attempt("Validation de clôture", () => api(admin, "post", `/api/cash/sessions/${c.session}/validate`, { note: "Écart accepté" })));
+        if (status === "CLOSED") await at(dayAt(daysAgo, 19, c.index * 5), () => attempt("Validation de clôture", () => api(admin, "post", `/api/v1/cash/sessions/${c.session}/validate`, { note: "Écart accepté" })));
       }
     }
     process.stdout.write(`✓ (${salesCount} ventes)\n`);

@@ -8,7 +8,7 @@ import * as stock from "./stock.service.js";
 
 const meta = (req: Request): RequestMeta => ({ ipAddress: req.ip, userAgent: req.get("user-agent") });
 
-/** /api/stock : opérations, historique, synthèse. */
+/** /api/v1/stock : opérations, historique, synthèse. */
 export const stockRouter: ExpressRouter = Router();
 stockRouter.use(authenticate());
 
@@ -35,7 +35,7 @@ stockRouter.get("/summary", requirePermission("stock.view"), async (req, res) =>
   res.json(await stock.getSummary(getAuth(req)));
 });
 
-/** /api/inventories */
+/** /api/v1/inventories */
 export const inventoriesRouter: ExpressRouter = Router();
 inventoriesRouter.use(authenticate());
 const inventoryId = (req: Request) => idSchema.parse(req.params.id);

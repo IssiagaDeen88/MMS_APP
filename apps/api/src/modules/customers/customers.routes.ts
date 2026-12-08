@@ -19,12 +19,12 @@ const csv = (filename: string, body: string) => ({
 });
 const csvBody = express.raw({ type: () => true, limit: PARTNER_IMPORT_MAX_BYTES });
 
-/** GET /api/customers : liste (recherche nom / téléphone, état, solde) + totaux. */
+/** GET /api/v1/customers : liste (recherche nom / téléphone, état, solde) + totaux. */
 customersRouter.get("/", requirePermission("customers.view"), async (req, res) => {
   res.json(await service.listCustomers(getAuth(req), req.query));
 });
 
-/** GET /api/customers/export : fichier CSV pour Excel (mêmes filtres que la liste). */
+/** GET /api/v1/customers/export : fichier CSV pour Excel (mêmes filtres que la liste). */
 customersRouter.get("/export", requirePermission("customers.export"), async (req, res) => {
   const file = csv(`clients-${new Date().toISOString().slice(0, 10)}.csv`, await service.exportCustomersCsv(getAuth(req), req.query));
   res.set(file.headers).send(file.body);
@@ -42,7 +42,7 @@ customersRouter.post("/import", requirePermission("customers.create"), csvBody, 
   res.status(201).json(await partnerImport.importPartners(getAuth(req), "customer", req.body, meta(req)));
 });
 
-/** POST /api/customers : création (solde de départ facultatif). */
+/** POST /api/v1/customers : création (solde de départ facultatif). */
 customersRouter.post("/", requirePermission("customers.create"), async (req, res) => {
   res.status(201).json(await service.createCustomer(getAuth(req), req.body, meta(req)));
 });
@@ -51,7 +51,7 @@ customersRouter.get("/:id", requirePermission("customers.view"), async (req, res
   res.json(await service.getCustomer(getAuth(req), id(req)));
 });
 
-/** GET /api/customers/:id/balance-entries : historique du solde. */
+/** GET /api/v1/customers/:id/balance-entries : historique du solde. */
 customersRouter.get("/:id/balance-entries", requirePermission("customers.view"), async (req, res) => {
   res.json(await service.listCustomerBalanceEntries(getAuth(req), id(req), req.query));
 });
@@ -60,7 +60,7 @@ customersRouter.patch("/:id", requirePermission("customers.update"), async (req,
   res.json(await service.updateCustomer(getAuth(req), id(req), req.body, meta(req)));
 });
 
-/** POST /api/customers/:id/payments : règlement d'une créance (reçu REC-…, factures les plus anciennes d'abord). */
+/** POST /api/v1/customers/:id/payments : règlement d'une créance (reçu REC-…, factures les plus anciennes d'abord). */
 customersRouter.post("/:id/payments", requirePermission("cash.collect"), async (req, res) => {
   res.status(201).json(await receipts.recordCustomerPayment(getAuth(req), id(req), req.body, meta(req)));
 });

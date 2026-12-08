@@ -24,8 +24,8 @@ beforeEach(async () => {
   await resetDatabase();
   await seedAdmin();
   admin = await bearerFor(app, "admin", ADMIN_PASSWORD);
-  productId = (await request(app).post("/api/products").set("Authorization", admin).send({ name: "Clé USB 32 Go", salePrice: 80000, purchasePrice: 55000 })).body.id;
-  await request(app).post("/api/customers").set("Authorization", admin).send({ name: "Mamadou Bah" });
+  productId = (await request(app).post("/api/v1/products").set("Authorization", admin).send({ name: "Clé USB 32 Go", salePrice: 80000, purchasePrice: 55000 })).body.id;
+  await request(app).post("/api/v1/customers").set("Authorization", admin).send({ name: "Mamadou Bah" });
 });
 
 afterAll(async () => {
@@ -34,7 +34,7 @@ afterAll(async () => {
 
 describe("Journal d'audit", () => {
   it("liste : plus récent d'abord, libellé, module, élément et repère lisibles", async () => {
-    const res = await call(admin).get("/api/audit");
+    const res = await call(admin).get("/api/v1/audit");
     expect(res.status).toBe(200);
     expect(res.body.items[0]).toMatchObject({
       action: "customer.create",
@@ -50,20 +50,20 @@ describe("Journal d'audit", () => {
   });
 
   it("filtres : module, action, utilisateur, période, recherche dans le détail", async () => {
-    const actions = async (query: string) => (await call(admin).get(`/api/audit?${query}`)).body.items.map((i: { action: string }) => i.action);
+    const actions = async (query: string) => (await call(admin).get(`/api/v1/audit?${query}`)).body.items.map((i: { action: string }) => i.action);
     expect(await actions("module=produits")).toEqual(["product.create"]);
     expect(await actions("action=customer.create")).toEqual(["customer.create"]);
     expect(await actions("q=clé usb")).toEqual(["product.create"]);
     expect(await actions("q=100%")).toEqual([]);
     const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
     expect(await actions(`from=${tomorrow}`)).toEqual([]);
-    expect((await call(admin).get("/api/audit?from=2026-12-02&to=2026-12-01")).body.error.code).toBe("INVALID_PERIOD");
+    expect((await call(admin).get("/api/v1/audit?from=2026-12-02&to=2026-12-01")).body.error.code).toBe("INVALID_PERIOD");
 
     const viewer = await createUser({ username: "controleur", permissions: ["audit.view"] });
     const token = await bearerFor(app, "controleur", "Utilisateur2026");
     expect(await actions(`userId=${viewer.id}`)).toEqual(["auth.login"]);
 
-    const filters = (await call(token).get("/api/audit/filters")).body;
+    const filters = (await call(token).get("/api/v1/audit/filters")).body;
     expect(filters.actions).toEqual(expect.arrayContaining([{ action: "product.create", label: "Produit créé", module: "produits", count: 1 }]));
     expect(filters.users.map((u: { fullName: string }) => u.fullName)).toContain("Admin Test");
   });
@@ -71,18 +71,18 @@ describe("Journal d'audit", () => {
   it("droits : consultation et export séparés ; aucune modification ni suppression possible ; l'export est tracé", async () => {
     await createUser({ username: "vendeur", permissions: ["sales.view"] });
     const vendeur = await bearerFor(app, "vendeur", "Utilisateur2026");
-    expect((await call(vendeur).get("/api/audit")).status).toBe(403);
+    expect((await call(vendeur).get("/api/v1/audit")).status).toBe(403);
 
     await createUser({ username: "controleur", permissions: ["audit.view"] });
     const controleur = await bearerFor(app, "controleur", "Utilisateur2026");
-    expect((await call(controleur).get("/api/audit")).status).toBe(200);
-    expect((await call(controleur).get("/api/audit/export")).status).toBe(403);
+    expect((await call(controleur).get("/api/v1/audit")).status).toBe(200);
+    expect((await call(controleur).get("/api/v1/audit/export")).status).toBe(403);
 
     const id = (await prisma.auditLog.findFirstOrThrow()).id;
-    expect((await call(admin).delete(`/api/audit/${id}`)).status).toBe(404);
-    expect((await call(admin).patch(`/api/audit/${id}`).send({ action: "x" })).status).toBe(404);
+    expect((await call(admin).delete(`/api/v1/audit/${id}`)).status).toBe(404);
+    expect((await call(admin).patch(`/api/v1/audit/${id}`).send({ action: "x" })).status).toBe(404);
 
-    const csv = await call(admin).get("/api/audit/export?module=produits");
+    const csv = await call(admin).get("/api/v1/audit/export?module=produits");
     expect(csv.status).toBe(200);
     expect(csv.headers["content-type"]).toContain("text/csv");
     expect(csv.text).toContain("Produit créé");

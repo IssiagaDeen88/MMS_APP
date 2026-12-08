@@ -3,7 +3,7 @@ import { prisma } from "../lib/prisma.js";
 
 export const healthRouter: ExpressRouter = Router();
 
-/** GET /api/health : indique si l'API et la base de données répondent. */
+/** GET /api/v1/health : indique si l'API et la base de données répondent. */
 healthRouter.get("/", async (req, res) => {
   const startedAt = Date.now();
   try {

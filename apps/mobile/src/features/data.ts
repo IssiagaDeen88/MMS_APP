@@ -86,8 +86,8 @@ export async function findByCode(code: string): Promise<Product[]> {
   return exact.length ? exact : res.items;
 }
 
-/** Image d'un produit : l'API renvoie un chemin (/api/products/…/image), on le complète avec l'adresse du serveur. */
-export const productImageUri = (imageUrl: string | null) => (imageUrl ? `${api.baseUrl.replace(/\/api$/, "")}${imageUrl}` : null);
+/** Image d'un produit : l'API renvoie un chemin (/api/v1/products/…/image), on le complète avec l'adresse du serveur. */
+export const productImageUri = (imageUrl: string | null) => (imageUrl ? `${api.baseUrl.replace(/\/api\/v1$/, "")}${imageUrl}` : null);
 
 // ---------------------------------------------------------------------------
 // Clients

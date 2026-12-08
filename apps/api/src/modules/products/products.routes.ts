@@ -13,7 +13,7 @@ const meta = (req: Request): RequestMeta => ({ ipAddress: req.ip, userAgent: req
 const productId = (req: Request) => idSchema.parse(req.params.id);
 
 /**
- * GET /api/products/:id/image : image du produit (publique, comme le logo :
+ * GET /api/v1/products/:id/image : image du produit (publique, comme le logo :
  * une balise <img> ne peut pas envoyer de jeton). Adresse versionnée → cache long.
  */
 productsRouter.get("/:id/image", async (req, res) => {
@@ -30,12 +30,12 @@ productsRouter.get("/:id/image", async (req, res) => {
 
 productsRouter.use(authenticate());
 
-/** GET /api/products : liste (recherche, catégorie, état, alertes de stock). */
+/** GET /api/v1/products : liste (recherche, catégorie, état, alertes de stock). */
 productsRouter.get("/", requirePermission("products.view"), async (req, res) => {
   res.json(await products.listProducts(getAuth(req), req.query));
 });
 
-/** GET /api/products/export : fichier CSV pour Excel (mêmes filtres que la liste). */
+/** GET /api/v1/products/export : fichier CSV pour Excel (mêmes filtres que la liste). */
 productsRouter.get("/export", requirePermission("products.export"), async (req, res) => {
   const csv = await products.exportProductsCsv(getAuth(req), req.query);
   const date = new Date().toISOString().slice(0, 10);
@@ -44,7 +44,7 @@ productsRouter.get("/export", requirePermission("products.export"), async (req, 
     .send(csv);
 });
 
-/** GET /api/products/import/template : modèle CSV à remplir dans Excel. */
+/** GET /api/v1/products/import/template : modèle CSV à remplir dans Excel. */
 productsRouter.get("/import/template", requirePermission("products.create"), (_req, res) => {
   res
     .set({ "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="modele-import-produits.csv"' })
@@ -54,32 +54,32 @@ productsRouter.get("/import/template", requirePermission("products.create"), (_r
 /** Corps = fichier CSV brut (2 Mo maximum). */
 const csvBody = express.raw({ type: () => true, limit: PRODUCT_IMPORT_MAX_BYTES });
 
-/** POST /api/products/import/preview : analyse du fichier, sans rien enregistrer. */
+/** POST /api/v1/products/import/preview : analyse du fichier, sans rien enregistrer. */
 productsRouter.post("/import/preview", requirePermission("products.create"), csvBody, async (req, res) => {
   res.json(await productImport.previewImport(getAuth(req), req.body));
 });
 
-/** POST /api/products/import : import en tout ou rien. */
+/** POST /api/v1/products/import : import en tout ou rien. */
 productsRouter.post("/import", requirePermission("products.create"), csvBody, async (req, res) => {
   res.status(201).json(await productImport.importProducts(getAuth(req), req.body, meta(req)));
 });
 
-/** POST /api/products : création (stock initial facultatif). */
+/** POST /api/v1/products : création (stock initial facultatif). */
 productsRouter.post("/", requirePermission("products.create"), async (req, res) => {
   res.status(201).json(await products.createProduct(getAuth(req), req.body, meta(req)));
 });
 
-/** GET /api/products/:id */
+/** GET /api/v1/products/:id */
 productsRouter.get("/:id", requirePermission("products.view"), async (req, res) => {
   res.json(await products.getProduct(getAuth(req), productId(req)));
 });
 
-/** PATCH /api/products/:id */
+/** PATCH /api/v1/products/:id */
 productsRouter.patch("/:id", requirePermission("products.update"), async (req, res) => {
   res.json(await products.updateProduct(getAuth(req), productId(req), req.body, meta(req)));
 });
 
-/** POST /api/products/:id/archive et /restore */
+/** POST /api/v1/products/:id/archive et /restore */
 productsRouter.post("/:id/archive", requirePermission("products.delete"), async (req, res) => {
   res.json(await products.setArchived(getAuth(req), productId(req), true, meta(req)));
 });
@@ -87,7 +87,7 @@ productsRouter.post("/:id/restore", requirePermission("products.delete"), async 
   res.json(await products.setArchived(getAuth(req), productId(req), false, meta(req)));
 });
 
-/** PUT /api/products/:id/image : corps = image brute (PNG, JPEG ou WebP, 300 Ko maximum). */
+/** PUT /api/v1/products/:id/image : corps = image brute (PNG, JPEG ou WebP, 300 Ko maximum). */
 productsRouter.put(
   "/:id/image",
   requirePermission("products.update"),
@@ -97,7 +97,7 @@ productsRouter.put(
   },
 );
 
-/** DELETE /api/products/:id/image */
+/** DELETE /api/v1/products/:id/image */
 productsRouter.delete("/:id/image", requirePermission("products.update"), async (req, res) => {
   res.json(await products.removeImage(getAuth(req), productId(req), meta(req)));
 });

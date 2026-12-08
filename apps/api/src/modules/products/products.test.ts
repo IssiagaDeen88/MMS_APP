@@ -30,43 +30,43 @@ afterAll(async () => {
 });
 
 const post = (path: string, body: object) => request(app).post(path).set("Authorization", admin).send(body);
-const createProduct = (body: object) => post("/api/products", { salePrice: 5000, ...body });
+const createProduct = (body: object) => post("/api/v1/products", { salePrice: 5000, ...body });
 
 async function units() {
-  const res = await post("/api/units/common", {});
+  const res = await post("/api/v1/units/common", {});
   return Object.fromEntries((res.body.units as { name: string; id: string }[]).map((u) => [u.name, u.id]));
 }
 
 describe("Catégories", () => {
   it("2 niveaux au maximum, noms uniques, suppression seulement si vide", async () => {
-    const boissons = await post("/api/categories", { name: "Boissons" });
-    const eaux = await post("/api/categories", { name: "Eaux", parentId: boissons.body.id });
+    const boissons = await post("/api/v1/categories", { name: "Boissons" });
+    const eaux = await post("/api/v1/categories", { name: "Eaux", parentId: boissons.body.id });
     expect(eaux.status).toBe(201);
 
-    const third = await post("/api/categories", { name: "Eaux gazeuses", parentId: eaux.body.id });
+    const third = await post("/api/v1/categories", { name: "Eaux gazeuses", parentId: eaux.body.id });
     expect(third.status).toBe(400);
     expect(third.body.error.message).toContain("2 niveaux au maximum");
-    expect((await post("/api/categories", { name: "boissons" })).status).toBe(409);
+    expect((await post("/api/v1/categories", { name: "boissons" })).status).toBe(409);
 
     await createProduct({ name: "Eau 1,5 L", categoryId: eaux.body.id });
-    const inUse = await request(app).delete(`/api/categories/${eaux.body.id}`).set("Authorization", admin);
+    const inUse = await request(app).delete(`/api/v1/categories/${eaux.body.id}`).set("Authorization", admin);
     expect(inUse.status).toBe(409);
     expect(inUse.body.error.message).toContain("1 produit");
-    expect((await request(app).delete(`/api/categories/${boissons.body.id}`).set("Authorization", admin)).status).toBe(409);
+    expect((await request(app).delete(`/api/v1/categories/${boissons.body.id}`).set("Authorization", admin)).status).toBe(409);
   });
 });
 
 describe("Unités", () => {
   it("ajoute les unités courantes une seule fois ; décimales verrouillées une fois utilisées", async () => {
-    const first = await post("/api/units/common", {});
+    const first = await post("/api/v1/units/common", {});
     expect(first.body.added).toBe(7);
-    expect((await post("/api/units/common", {})).body.added).toBe(0);
+    expect((await post("/api/v1/units/common", {})).body.added).toBe(0);
 
     const piece = first.body.units.find((u: { name: string }) => u.name === "Pièce");
     await createProduct({ name: "Cahier", unitId: piece.id });
-    const res = await request(app).patch(`/api/units/${piece.id}`).set("Authorization", admin).send({ allowsDecimal: true });
+    const res = await request(app).patch(`/api/v1/units/${piece.id}`).set("Authorization", admin).send({ allowsDecimal: true });
     expect(res.status).toBe(409);
-    expect((await request(app).delete(`/api/units/${piece.id}`).set("Authorization", admin)).status).toBe(409);
+    expect((await request(app).delete(`/api/v1/units/${piece.id}`).set("Authorization", admin)).status).toBe(409);
   });
 });
 
@@ -121,13 +121,13 @@ describe("Produits", () => {
   });
 
   it("liste : recherche (nom, référence, code-barres), catégorie avec ses sous-catégories, alertes de stock", async () => {
-    const boissons = await post("/api/categories", { name: "Boissons" });
-    const jus = await post("/api/categories", { name: "Jus", parentId: boissons.body.id });
+    const boissons = await post("/api/v1/categories", { name: "Boissons" });
+    const jus = await post("/api/v1/categories", { name: "Jus", parentId: boissons.body.id });
     await createProduct({ name: "Jus de bissap", categoryId: jus.body.id, alertThreshold: 5, initialStock: { quantity: 3, unitCost: 1000 } });
     await createProduct({ name: "Coca 33 cl", categoryId: boissons.body.id, barcode: "5449000000996", alertThreshold: 5, initialStock: { quantity: 50, unitCost: 1000 } });
     await createProduct({ name: "Cahier 200 pages", alertThreshold: 2 });
 
-    const list = (q: string) => request(app).get(`/api/products?${q}`).set("Authorization", admin);
+    const list = (q: string) => request(app).get(`/api/v1/products?${q}`).set("Authorization", admin);
     expect((await list("q=bissap")).body.items.map((p: { name: string }) => p.name)).toEqual(["Jus de bissap"]);
     expect((await list("q=5449000000996")).body.items).toHaveLength(1);
     expect((await list("q=ART-000003")).body.items[0].name).toBe("Cahier 200 pages");
@@ -140,7 +140,7 @@ describe("Produits", () => {
   it("modification : audit avant / après ; unité verrouillée après un mouvement ; suivi du stock arrêté seulement si stock nul", async () => {
     const u = await units();
     const p = await createProduct({ name: "Huile 1 L", unitId: u["Litre"], salePrice: 20000, initialStock: { quantity: 5, unitCost: 15000 } });
-    const patch = (body: object) => request(app).patch(`/api/products/${p.body.id}`).set("Authorization", admin).send(body);
+    const patch = (body: object) => request(app).patch(`/api/v1/products/${p.body.id}`).set("Authorization", admin).send(body);
 
     const price = await patch({ salePrice: 22000 });
     expect(price.body.salePrice).toBe(22000);
@@ -157,35 +157,35 @@ describe("Produits", () => {
     const p = await createProduct({ name: "Ancien modèle" });
     await createUser({ username: "magasin", password: "Magasin2026x", permissions: ["products.view", "products.update"] });
     const magasin = await bearerFor(app, "magasin", "Magasin2026x");
-    expect((await request(app).post(`/api/products/${p.body.id}/archive`).set("Authorization", magasin)).status).toBe(403);
+    expect((await request(app).post(`/api/v1/products/${p.body.id}/archive`).set("Authorization", magasin)).status).toBe(403);
 
-    const archived = await request(app).post(`/api/products/${p.body.id}/archive`).set("Authorization", admin);
+    const archived = await request(app).post(`/api/v1/products/${p.body.id}/archive`).set("Authorization", admin);
     expect(archived.body.archivedAt).not.toBeNull();
-    expect((await request(app).get("/api/products").set("Authorization", admin)).body.total).toBe(0);
-    expect((await request(app).get("/api/products?status=archived").set("Authorization", admin)).body.total).toBe(1);
-    expect((await request(app).patch(`/api/products/${p.body.id}`).set("Authorization", admin).send({ name: "X" })).status).toBe(409);
+    expect((await request(app).get("/api/v1/products").set("Authorization", admin)).body.total).toBe(0);
+    expect((await request(app).get("/api/v1/products?status=archived").set("Authorization", admin)).body.total).toBe(1);
+    expect((await request(app).patch(`/api/v1/products/${p.body.id}`).set("Authorization", admin).send({ name: "X" })).status).toBe(409);
 
-    const restored = await request(app).post(`/api/products/${p.body.id}/restore`).set("Authorization", admin);
+    const restored = await request(app).post(`/api/v1/products/${p.body.id}/restore`).set("Authorization", admin);
     expect(restored.body.archivedAt).toBeNull();
   });
 
   it("image : envoi, affichage public, refus d'un faux fichier, suppression", async () => {
     const p = await createProduct({ name: "Stylo" });
-    const put = await request(app).put(`/api/products/${p.body.id}/image`).set("Authorization", admin).set("Content-Type", "image/png").send(PNG);
-    expect(put.body.imageUrl).toMatch(/^\/api\/products\/.+\/image\?v=\d+$/);
+    const put = await request(app).put(`/api/v1/products/${p.body.id}/image`).set("Authorization", admin).set("Content-Type", "image/png").send(PNG);
+    expect(put.body.imageUrl).toMatch(/^\/api\/v1\/products\/.+\/image\?v=\d+$/);
     const img = await request(app).get(put.body.imageUrl);
     expect(img.headers["content-type"]).toBe("image/png");
 
-    const fake = await request(app).put(`/api/products/${p.body.id}/image`).set("Authorization", admin).set("Content-Type", "image/png").send(Buffer.from("pas une image"));
+    const fake = await request(app).put(`/api/v1/products/${p.body.id}/image`).set("Authorization", admin).set("Content-Type", "image/png").send(Buffer.from("pas une image"));
     expect(fake.status).toBe(400);
 
-    const del = await request(app).delete(`/api/products/${p.body.id}/image`).set("Authorization", admin);
+    const del = await request(app).delete(`/api/v1/products/${p.body.id}/image`).set("Authorization", admin);
     expect(del.body.imageUrl).toBeNull();
   });
 
   it("export CSV : en-tête, BOM UTF-8 (Excel), cellules avec « ; » protégées", async () => {
     await createProduct({ name: 'Cahier "Oxford"; 200 pages', reference: "CAH-200", salePrice: 15000 });
-    const res = await request(app).get("/api/products/export").set("Authorization", admin).buffer(true).parse((r, cb) => {
+    const res = await request(app).get("/api/v1/products/export").set("Authorization", admin).buffer(true).parse((r, cb) => {
       const chunks: Buffer[] = [];
       r.on("data", (c: Buffer) => chunks.push(c));
       r.on("end", () => cb(null, Buffer.concat(chunks).toString("utf8")));
@@ -201,9 +201,9 @@ describe("Produits", () => {
   it("droits : consulter ne permet pas de créer", async () => {
     await createUser({ username: "vendeur", password: "Vendeur2026x", permissions: ["products.view"] });
     const vendeur = await bearerFor(app, "vendeur", "Vendeur2026x");
-    expect((await request(app).get("/api/products").set("Authorization", vendeur)).status).toBe(200);
-    expect((await request(app).post("/api/products").set("Authorization", vendeur).send({ name: "X", salePrice: 1 })).status).toBe(403);
-    expect((await request(app).get("/api/products/export").set("Authorization", vendeur)).status).toBe(403);
+    expect((await request(app).get("/api/v1/products").set("Authorization", vendeur)).status).toBe(200);
+    expect((await request(app).post("/api/v1/products").set("Authorization", vendeur).send({ name: "X", salePrice: 1 })).status).toBe(403);
+    expect((await request(app).get("/api/v1/products/export").set("Authorization", vendeur)).status).toBe(403);
   });
 });
 

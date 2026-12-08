@@ -4,7 +4,7 @@ import { API_VERSION } from "../lib/version.js";
 import { buildOpenApi } from "./openapi.js";
 
 /**
- * Documentation de l'API : page Swagger sur /api/docs, document OpenAPI sur /api/docs/openapi.json.
+ * Documentation de l'API : page Swagger sur /api/v1/docs, document OpenAPI sur /api/v1/docs/openapi.json.
  * Le document est construit une fois, à partir des routes réellement montées.
  */
 export function docsRouter(modules: readonly (readonly [string, ExpressRouter])[]): ExpressRouter {

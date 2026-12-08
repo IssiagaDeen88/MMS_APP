@@ -137,7 +137,7 @@ jobs:
 
       - name: Vérifier l'API, le site et la navigation
         run: |
-          curl -fsSk https://localhost/api/health | tee /dev/stderr | grep -q '"database":"ok"'
+          curl -fsSk https://localhost/api/v1/health | tee /dev/stderr | grep -q '"database":"ok"'
           curl -fsSk https://localhost/ | grep -q 'id="root"'
           # Une adresse du site inconnue du serveur renvoie la page de l'application.
           curl -fsSk https://localhost/une/page/du/site | grep -q 'id="root"'

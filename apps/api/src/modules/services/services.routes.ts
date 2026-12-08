@@ -12,7 +12,7 @@ const meta = (req: Request): RequestMeta => ({ ipAddress: req.ip, userAgent: req
 const id = (req: Request) => idSchema.parse(req.params.id);
 
 // ---------------------------------------------------------------------------
-// /api/service-categories et /api/services : catalogue
+// /api/v1/service-categories et /api/v1/services : catalogue
 // ---------------------------------------------------------------------------
 
 export const serviceCategoriesRouter: ExpressRouter = Router();
@@ -43,7 +43,7 @@ servicesRouter.patch("/:id", requirePermission("services.manage_catalog"), async
 });
 
 // ---------------------------------------------------------------------------
-// /api/service-orders : prestations
+// /api/v1/service-orders : prestations
 // ---------------------------------------------------------------------------
 
 export const serviceOrdersRouter: ExpressRouter = Router();

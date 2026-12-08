@@ -377,7 +377,7 @@ export async function setImage(auth: AuthContext, id: string, body: unknown, met
       create: { productId: id, data: new Uint8Array(body), mimeType, size: body.length },
       update: { data: new Uint8Array(body), mimeType, size: body.length },
     });
-    await tx.product.update({ where: { id }, data: { imageUrl: `/api/products/${id}/image?v=${Date.now()}` } });
+    await tx.product.update({ where: { id }, data: { imageUrl: `/api/v1/products/${id}/image?v=${Date.now()}` } });
     await writeAudit(
       { companyId: auth.companyId, userId: auth.userId, action: "product.image_updated", entityType: "Product", entityId: id, after: { format: mimeType, taille: body.length }, meta },
       tx,

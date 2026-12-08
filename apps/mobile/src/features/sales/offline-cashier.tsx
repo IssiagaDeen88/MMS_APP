@@ -311,7 +311,7 @@ function CartView({
   );
 }
 
-/** La vente telle qu'elle sera envoyée (POST /api/offline/sales). */
+/** La vente telle qu'elle sera envoyée (POST /api/v1/offline/sales). */
 function buildSale(cart: LocalCart, cashSessionId: string, payment: OfflinePayment, total: number): OfflineSaleInput {
   return {
     clientId: randomUUID(),

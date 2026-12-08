@@ -5,7 +5,7 @@ import { api } from "@/lib/api-client";
 import { uploadBinary } from "@/lib/api-files";
 
 // ---------------------------------------------------------------------------
-// Types (réponses de /api/finance)
+// Types (réponses de /api/v1/finance)
 // ---------------------------------------------------------------------------
 
 export interface FinanceMethod {

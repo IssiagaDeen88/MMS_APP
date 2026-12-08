@@ -1,7 +1,7 @@
 /**
  * Client de l'API.
  * - Le jeton d'accès est gardé uniquement en mémoire (jamais dans localStorage).
- * - Le jeton de session est dans un cookie httpOnly, envoyé automatiquement à /api/auth.
+ * - Le jeton de session est dans un cookie httpOnly, envoyé automatiquement à /api/v1/auth.
  * - Jeton expiré : renouvellement automatique puis nouvel essai, invisible pour l'utilisateur.
  *   Plusieurs requêtes en échec au même moment ne déclenchent qu'un seul renouvellement.
  */
@@ -43,7 +43,7 @@ interface TokenResponse {
 const NETWORK_ERROR_MESSAGE = "Impossible de joindre le serveur. Vérifiez votre connexion Internet.";
 
 export function createApiClient(options: ApiClientOptions = {}) {
-  const baseUrl = options.baseUrl ?? "/api";
+  const baseUrl = options.baseUrl ?? "/api/v1";
   const fetchFn = options.fetchFn ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
   const retryDelay = options.refreshRetryDelayMs ?? 400;
   let onSessionExpired = options.onSessionExpired;

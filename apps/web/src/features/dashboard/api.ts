@@ -2,7 +2,7 @@ import type { DashboardChart, DashboardPeriod } from "@micka/shared";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
 
-/** Réponse de GET /api/dashboard : chaque bloc n'est présent qu'avec la permission correspondante. */
+/** Réponse de GET /api/v1/dashboard : chaque bloc n'est présent qu'avec la permission correspondante. */
 export interface Dashboard {
   period: { key: DashboardPeriod; label: string; from: string; to: string };
   revenue?: { total: number; sales?: number; salesCount?: number; returns?: number; services?: number; servicesCount?: number; ownOnly: boolean };

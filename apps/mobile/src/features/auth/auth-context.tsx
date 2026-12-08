@@ -6,7 +6,7 @@ import { api, ApiError, sessionStore, type TokenResponse } from "@/lib/api-clien
 import { getKv, setKv } from "@/lib/local-db";
 import { setErrorUser } from "@/lib/sentry";
 
-/** Utilisateur connecté (même réponse que /api/auth/me pour le Web). */
+/** Utilisateur connecté (même réponse que /api/v1/auth/me pour le Web). */
 export interface Me {
   user: { id: string; fullName: string; username: string; email: string | null; phone: string | null; mustChangePassword: boolean; lastLoginAt: string | null };
   company: { id: string; name: string; logoUrl: string | null; currency: string };

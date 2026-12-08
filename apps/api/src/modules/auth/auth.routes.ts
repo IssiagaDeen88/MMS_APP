@@ -11,7 +11,7 @@ export const authRouter: ExpressRouter = Router();
 
 /** Cookie du jeton de session (Web) : illisible par le JavaScript de la page. */
 export const REFRESH_COOKIE = "micka_rt";
-const COOKIE_PATH = "/api/auth";
+const COOKIE_PATH = "/api/v1/auth";
 
 function setRefreshCookie(res: Response, token: string, expiresAt: Date) {
   res.cookie(REFRESH_COOKIE, token, {
@@ -61,14 +61,14 @@ const loginLimiter = rateLimit({
     ),
 });
 
-/** POST /api/auth/login */
+/** POST /api/v1/auth/login */
 authRouter.post("/login", loginLimiter, async (req, res) => {
   const input = loginSchema.parse(req.body ?? {});
   const result = await authService.login(input.login, input.password, requestMeta(req));
   sendTokens(res, input.client, result.tokens, { mustChangePassword: result.mustChangePassword });
 });
 
-/** POST /api/auth/refresh */
+/** POST /api/v1/auth/refresh */
 authRouter.post("/refresh", async (req, res) => {
   const input = refreshSchema.parse(req.body ?? {});
   const token = input.client === "mobile" ? input.refreshToken : readCookie(req);
@@ -78,7 +78,7 @@ authRouter.post("/refresh", async (req, res) => {
   sendTokens(res, input.client, await authService.refresh(token, requestMeta(req)));
 });
 
-/** POST /api/auth/logout : toujours 204, même si la session était déjà fermée. */
+/** POST /api/v1/auth/logout : toujours 204, même si la session était déjà fermée. */
 authRouter.post("/logout", async (req, res) => {
   const input = logoutSchema.parse(req.body ?? {});
   const refreshToken = input.refreshToken ?? readCookie(req);
@@ -97,12 +97,12 @@ authRouter.post("/logout", async (req, res) => {
   res.status(204).end();
 });
 
-/** GET /api/auth/me */
+/** GET /api/v1/auth/me */
 authRouter.get("/me", authenticate({ allowPendingPasswordChange: true }), async (req, res) => {
   res.json(await authService.getMe(getAuth(req)));
 });
 
-/** POST /api/auth/change-password */
+/** POST /api/v1/auth/change-password */
 authRouter.post("/change-password", authenticate({ allowPendingPasswordChange: true }), async (req, res) => {
   const input = changePasswordSchema.parse(req.body ?? {});
   await authService.changePassword(getAuth(req), input.currentPassword, input.newPassword, requestMeta(req));

@@ -31,7 +31,7 @@ afterAll(async () => {
 
 describe("Entreprise, factures et seuils", () => {
   it("lit les paramètres (valeurs par défaut) ; refuse sans settings.view", async () => {
-    const res = await request(app).get("/api/settings").set("Authorization", admin);
+    const res = await request(app).get("/api/v1/settings").set("Authorization", admin);
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({
       name: "Entreprise Test",
@@ -48,11 +48,11 @@ describe("Entreprise, factures et seuils", () => {
 
     await createUser({ username: "vendeur", password: "Vendeur2026x", permissions: ["sales.view"] });
     const vendeur = await bearerFor(app, "vendeur", "Vendeur2026x");
-    expect((await request(app).get("/api/settings").set("Authorization", vendeur)).status).toBe(403);
+    expect((await request(app).get("/api/v1/settings").set("Authorization", vendeur)).status).toBe(403);
   });
 
   it("modifie les paramètres et n'enregistre dans l'audit que ce qui a changé", async () => {
-    const res = await request(app).patch("/api/settings").set("Authorization", admin).send({
+    const res = await request(app).patch("/api/v1/settings").set("Authorization", admin).send({
       name: "Micka Multi-Services",
       nif: "123456789",
       phone: "622 00 11 22",
@@ -84,13 +84,13 @@ describe("Entreprise, factures et seuils", () => {
     });
 
     // Le nouveau nom apparaît dans /me (menu de l'application).
-    const me = await request(app).get("/api/auth/me").set("Authorization", admin);
+    const me = await request(app).get("/api/v1/auth/me").set("Authorization", admin);
     expect(me.body.company.name).toBe("Micka Multi-Services");
   });
 
   it("refuse les valeurs invalides avec des messages en français", async () => {
     const res = await request(app)
-      .patch("/api/settings")
+      .patch("/api/v1/settings")
       .set("Authorization", admin)
       .send({ name: " ", vatRate: 150, expenseApprovalThreshold: 1500.5, defaultAlertThreshold: -1 });
     expect(res.status).toBe(400);
@@ -108,25 +108,25 @@ describe("Entreprise, factures et seuils", () => {
   it("consulter ne suffit pas pour modifier (settings.update)", async () => {
     await createUser({ username: "lecteur", password: "Lecteur2026x", permissions: ["settings.view"] });
     const lecteur = await bearerFor(app, "lecteur", "Lecteur2026x");
-    expect((await request(app).get("/api/settings").set("Authorization", lecteur)).status).toBe(200);
-    expect((await request(app).patch("/api/settings").set("Authorization", lecteur).send({ nif: "1" })).status).toBe(403);
+    expect((await request(app).get("/api/v1/settings").set("Authorization", lecteur)).status).toBe(200);
+    expect((await request(app).patch("/api/v1/settings").set("Authorization", lecteur).send({ nif: "1" })).status).toBe(403);
   });
 });
 
 describe("Logo", () => {
   it("envoi, affichage public (sans connexion), remplacement par une nouvelle version, suppression", async () => {
-    const put = await request(app).put("/api/settings/logo").set("Authorization", admin).set("Content-Type", "image/png").send(PNG);
+    const put = await request(app).put("/api/v1/settings/logo").set("Authorization", admin).set("Content-Type", "image/png").send(PNG);
     expect(put.status).toBe(200);
-    expect(put.body.logoUrl).toMatch(new RegExp(`^/api/settings/logo/${companyId}\\?v=\\d+$`));
+    expect(put.body.logoUrl).toMatch(new RegExp(`^/api/v1/settings/logo/${companyId}\\?v=\\d+$`));
 
     const img = await request(app).get(put.body.logoUrl);
     expect(img.status).toBe(200);
     expect(img.headers["content-type"]).toBe("image/png");
     expect(Buffer.compare(img.body as Buffer, PNG)).toBe(0);
 
-    const del = await request(app).delete("/api/settings/logo").set("Authorization", admin);
+    const del = await request(app).delete("/api/v1/settings/logo").set("Authorization", admin);
     expect(del.body.logoUrl).toBeNull();
-    expect((await request(app).get(`/api/settings/logo/${companyId}`)).status).toBe(404);
+    expect((await request(app).get(`/api/v1/settings/logo/${companyId}`)).status).toBe(404);
 
     const actions = (await prisma.auditLog.findMany({ select: { action: true } })).map((a) => a.action);
     expect(actions).toEqual(expect.arrayContaining(["settings.logo_updated", "settings.logo_removed"]));
@@ -134,7 +134,7 @@ describe("Logo", () => {
 
   it("refuse un fichier qui n'est pas une image (même déclaré comme PNG) et un fichier trop lourd", async () => {
     const fake = await request(app)
-      .put("/api/settings/logo")
+      .put("/api/v1/settings/logo")
       .set("Authorization", admin)
       .set("Content-Type", "image/png")
       .send(Buffer.from("<script>alert(1)</script>"));
@@ -142,14 +142,14 @@ describe("Logo", () => {
     expect(fake.body.error.code).toBe("INVALID_FILE");
 
     const big = Buffer.concat([PNG, Buffer.alloc(600 * 1024)]);
-    const tooBig = await request(app).put("/api/settings/logo").set("Authorization", admin).set("Content-Type", "image/png").send(big);
+    const tooBig = await request(app).put("/api/v1/settings/logo").set("Authorization", admin).set("Content-Type", "image/png").send(big);
     expect(tooBig.status).toBe(413);
   });
 });
 
 describe("Numérotation", () => {
   it("formats par défaut et prochain numéro de chaque document", async () => {
-    const res = await request(app).get("/api/settings/numbering").set("Authorization", admin);
+    const res = await request(app).get("/api/v1/settings/numbering").set("Authorization", admin);
     expect(res.body).toHaveLength(9);
     expect(res.body).toEqual(expect.arrayContaining([expect.objectContaining({ type: "SUPPLIER_INVOICE", label: "Facture fournisseur", nextNumber: `FF-${year}-000001` })]));
     expect(res.body[0]).toMatchObject({ type: "INVOICE", label: "Facture", prefix: "FAC", issued: 0, nextNumber: `FAC-${year}-000001` });
@@ -157,14 +157,14 @@ describe("Numérotation", () => {
 
   it("modifie un format ; refuse un préfixe déjà pris par un autre document", async () => {
     const ok = await request(app)
-      .put("/api/settings/numbering")
+      .put("/api/v1/settings/numbering")
       .set("Authorization", admin)
       .send({ formats: [{ type: "INVOICE", prefix: "fact", padding: 4, resetYearly: true }] });
     expect(ok.status).toBe(200);
     expect(ok.body[0].nextNumber).toBe(`FACT-${year}-0001`);
 
     const clash = await request(app)
-      .put("/api/settings/numbering")
+      .put("/api/v1/settings/numbering")
       .set("Authorization", admin)
       .send({ formats: [{ type: "QUOTE", prefix: "REC", padding: 6, resetYearly: true }] });
     expect(clash.status).toBe(409);
@@ -177,7 +177,7 @@ describe("Numérotation", () => {
     expect([n1, n2]).toEqual([`FAC-${year}-000001`, `FAC-${year}-000002`]);
 
     await request(app)
-      .put("/api/settings/numbering")
+      .put("/api/v1/settings/numbering")
       .set("Authorization", admin)
       .send({ formats: [{ type: "INVOICE", prefix: "F", padding: 6, resetYearly: true }] });
     const n3 = await prisma.$transaction((tx) => nextDocumentNumber(tx, companyId, "INVOICE"));
@@ -209,7 +209,7 @@ describe("Numérotation", () => {
 
   it("sans remise à zéro annuelle : pas d'année dans le numéro, compteur continu", async () => {
     await request(app)
-      .put("/api/settings/numbering")
+      .put("/api/v1/settings/numbering")
       .set("Authorization", admin)
       .send({ formats: [{ type: "EXPENSE", prefix: "DEP", padding: 5, resetYearly: false }] });
     const a = await prisma.$transaction((tx) => nextDocumentNumber(tx, companyId, "EXPENSE", new Date("2026-12-31T23:00:00Z")));
@@ -226,24 +226,24 @@ describe("Numérotation", () => {
 
 describe("Modes de paiement", () => {
   it("liste les 5 modes par défaut dans l'ordre, crée, modifie et réordonne", async () => {
-    const list = await request(app).get("/api/payment-methods").set("Authorization", admin);
+    const list = await request(app).get("/api/v1/payment-methods").set("Authorization", admin);
     expect(list.body.map((m: { name: string }) => m.name)).toEqual(["Espèces", "Orange Money", "MTN MoMo", "Virement", "Chèque"]);
 
     const created = await request(app)
-      .post("/api/payment-methods")
+      .post("/api/v1/payment-methods")
       .set("Authorization", admin)
       .send({ name: "Wave", kind: "MOBILE_MONEY", requiresReference: true });
     expect(created.status).toBe(201);
-    expect((await request(app).post("/api/payment-methods").set("Authorization", admin).send({ name: "wave", kind: "OTHER" })).status).toBe(409);
+    expect((await request(app).post("/api/v1/payment-methods").set("Authorization", admin).send({ name: "wave", kind: "OTHER" })).status).toBe(409);
 
     const updated = await request(app)
-      .patch(`/api/payment-methods/${created.body.id}`)
+      .patch(`/api/v1/payment-methods/${created.body.id}`)
       .set("Authorization", admin)
       .send({ requiresReference: false });
     expect(updated.body.requiresReference).toBe(false);
 
-    const ids = (await request(app).get("/api/payment-methods").set("Authorization", admin)).body.map((m: { id: string }) => m.id);
-    const reordered = await request(app).put("/api/payment-methods/order").set("Authorization", admin).send({ ids: [...ids].reverse() });
+    const ids = (await request(app).get("/api/v1/payment-methods").set("Authorization", admin)).body.map((m: { id: string }) => m.id);
+    const reordered = await request(app).put("/api/v1/payment-methods/order").set("Authorization", admin).send({ ids: [...ids].reverse() });
     expect(reordered.body[0].name).toBe("Wave");
   });
 
@@ -255,19 +255,19 @@ describe("Modes de paiement", () => {
       data: { companyId, branchId: branch.id, paymentMethodId: especes.id, direction: "IN", type: "SALE_PAYMENT", amount: 10_000n, createdById: adminId },
     });
 
-    const used = await request(app).delete(`/api/payment-methods/${especes.id}`).set("Authorization", admin);
+    const used = await request(app).delete(`/api/v1/payment-methods/${especes.id}`).set("Authorization", admin);
     expect(used.status).toBe(409);
     expect(used.body.error.code).toBe("IN_USE");
 
-    expect((await request(app).delete(`/api/payment-methods/${orange.id}`).set("Authorization", admin)).status).toBe(204);
-    const list = await request(app).get("/api/payment-methods").set("Authorization", admin);
+    expect((await request(app).delete(`/api/v1/payment-methods/${orange.id}`).set("Authorization", admin)).status).toBe(204);
+    const list = await request(app).get("/api/v1/payment-methods").set("Authorization", admin);
     expect(list.body.find((m: { id: string; inUse: boolean }) => m.id === especes.id).inUse).toBe(true);
   });
 
   it("garde toujours au moins un mode de paiement actif", async () => {
     const methods = await prisma.paymentMethod.findMany({ orderBy: { sortOrder: "asc" } });
     await prisma.paymentMethod.updateMany({ where: { id: { not: methods[0]!.id } }, data: { isActive: false } });
-    const res = await request(app).patch(`/api/payment-methods/${methods[0]!.id}`).set("Authorization", admin).send({ isActive: false });
+    const res = await request(app).patch(`/api/v1/payment-methods/${methods[0]!.id}`).set("Authorization", admin).send({ isActive: false });
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe("LAST_PAYMENT_METHOD");
   });
@@ -277,7 +277,7 @@ describe("Agence et caisses", () => {
   it("renomme le Siège et complète ses coordonnées", async () => {
     const branch = await prisma.branch.findFirstOrThrow();
     const res = await request(app)
-      .patch(`/api/branches/${branch.id}`)
+      .patch(`/api/v1/branches/${branch.id}`)
       .set("Authorization", admin)
       .send({ name: "Siège Kaloum", address: "Kaloum, Conakry", phone: "622 33 44 55" });
     expect(res.status).toBe(200);
@@ -286,18 +286,18 @@ describe("Agence et caisses", () => {
   });
 
   it("crée des caisses dans l'agence principale, refuse les doublons, désactive ; pas si la caisse est ouverte", async () => {
-    const c1 = await request(app).post("/api/cash-registers").set("Authorization", admin).send({ name: "Caisse 1" });
+    const c1 = await request(app).post("/api/v1/cash-registers").set("Authorization", admin).send({ name: "Caisse 1" });
     expect(c1.status).toBe(201);
     expect(c1.body.branch.name).toBe("Siège");
-    expect((await request(app).post("/api/cash-registers").set("Authorization", admin).send({ name: "caisse 1" })).status).toBe(409);
+    expect((await request(app).post("/api/v1/cash-registers").set("Authorization", admin).send({ name: "caisse 1" })).status).toBe(409);
 
     await prisma.cashSession.create({ data: { cashRegisterId: c1.body.id, openedById: adminId } });
-    const open = await request(app).patch(`/api/cash-registers/${c1.body.id}`).set("Authorization", admin).send({ isActive: false });
+    const open = await request(app).patch(`/api/v1/cash-registers/${c1.body.id}`).set("Authorization", admin).send({ isActive: false });
     expect(open.status).toBe(409);
     expect(open.body.error.code).toBe("REGISTER_OPEN");
 
     await prisma.cashSession.updateMany({ data: { status: "CLOSED", closedAt: new Date() } });
-    const off = await request(app).patch(`/api/cash-registers/${c1.body.id}`).set("Authorization", admin).send({ isActive: false, name: "Caisse principale" });
+    const off = await request(app).patch(`/api/v1/cash-registers/${c1.body.id}`).set("Authorization", admin).send({ isActive: false, name: "Caisse principale" });
     expect(off.body).toMatchObject({ isActive: false, name: "Caisse principale", sessionsCount: 1 });
   });
 });

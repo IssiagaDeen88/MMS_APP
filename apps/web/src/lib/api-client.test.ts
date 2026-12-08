@@ -39,7 +39,7 @@ describe("createApiClient", () => {
     client.setAccessToken("jeton-A");
 
     await expect(client.request("/ventes")).resolves.toEqual({ ok: true });
-    expect(calls[0]).toMatchObject({ url: "/api/ventes", auth: "Bearer jeton-A" });
+    expect(calls[0]).toMatchObject({ url: "/api/v1/ventes", auth: "Bearer jeton-A" });
     expect(credentials).toBe("include");
   });
 
@@ -52,7 +52,7 @@ describe("createApiClient", () => {
     client.setAccessToken("jeton-A");
 
     await expect(client.request("/ventes")).resolves.toEqual({ data: 42 });
-    expect(calls.map((c) => c.url)).toEqual(["/api/ventes", "/api/auth/refresh", "/api/ventes"]);
+    expect(calls.map((c) => c.url)).toEqual(["/api/v1/ventes", "/api/v1/auth/refresh", "/api/v1/ventes"]);
     expect(calls[1]?.body).toEqual({ client: "web" });
     expect(client.getAccessToken()).toBe("jeton-B");
     expect(onSessionExpired).not.toHaveBeenCalled();
@@ -70,7 +70,7 @@ describe("createApiClient", () => {
     client.setAccessToken("jeton-A");
 
     const results = await Promise.all([client.request("/a"), client.request("/b"), client.request("/c")]);
-    expect(results).toEqual([{ url: "/api/a" }, { url: "/api/b" }, { url: "/api/c" }]);
+    expect(results).toEqual([{ url: "/api/v1/a" }, { url: "/api/v1/b" }, { url: "/api/v1/c" }]);
     expect(calls.filter((c) => c.url.endsWith("/auth/refresh"))).toHaveLength(1);
   });
 

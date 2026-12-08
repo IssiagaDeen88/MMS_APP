@@ -20,8 +20,8 @@ beforeEach(async () => {
   const branch = await prisma.branch.findFirstOrThrow();
   registerId = (await prisma.cashRegister.create({ data: { branchId: branch.id, name: "Caisse 1" } })).id;
   methods = Object.fromEntries((await prisma.paymentMethod.findMany({ where: { companyId: user.companyId } })).map((m) => [m.name, m.id]));
-  const category = (await call(admin).post("/api/service-categories").send({ name: "Réparation" })).body;
-  serviceId = (await call(admin).post("/api/services").send({ name: "Réparation écran", categoryId: category.id, price: 150000 })).body.id;
+  const category = (await call(admin).post("/api/v1/service-categories").send({ name: "Réparation" })).body;
+  serviceId = (await call(admin).post("/api/v1/services").send({ name: "Réparation écran", categoryId: category.id, price: 150000 })).body.id;
 });
 
 afterAll(async () => {
@@ -37,34 +37,34 @@ function call(token: string) {
 }
 const balanceOf = async (id: string) => Number((await prisma.customer.findUniqueOrThrow({ where: { id } })).balance);
 const cashExpected = async (token: string) =>
-  (await call(token).get("/api/cash/sessions/current")).body.session.methods.find((m: { name: string }) => m.name === "Espèces").expected;
-const status = (token: string, id: string, s: string, note?: string) => call(token).post(`/api/service-orders/${id}/status`).send({ status: s, note });
+  (await call(token).get("/api/v1/cash/sessions/current")).body.session.methods.find((m: { name: string }) => m.name === "Espèces").expected;
+const status = (token: string, id: string, s: string, note?: string) => call(token).post(`/api/v1/service-orders/${id}/status`).send({ status: s, note });
 
 describe("Catalogue", () => {
   it("catégories et services : noms uniques, tarif, désactivation", async () => {
-    expect((await call(admin).post("/api/service-categories").send({ name: "réparation" })).body.error.code).toBe("NAME_IN_USE");
-    expect((await call(admin).post("/api/services").send({ name: "RÉPARATION ÉCRAN", price: 1 })).body.error.code).toBe("NAME_IN_USE");
-    const list = (await call(admin).get("/api/services")).body;
+    expect((await call(admin).post("/api/v1/service-categories").send({ name: "réparation" })).body.error.code).toBe("NAME_IN_USE");
+    expect((await call(admin).post("/api/v1/services").send({ name: "RÉPARATION ÉCRAN", price: 1 })).body.error.code).toBe("NAME_IN_USE");
+    const list = (await call(admin).get("/api/v1/services")).body;
     expect(list).toEqual([expect.objectContaining({ name: "Réparation écran", price: 150000, category: expect.objectContaining({ name: "Réparation" }) })]);
 
-    await call(admin).patch(`/api/services/${serviceId}`).send({ isActive: false, price: 175000 });
-    expect((await call(admin).get("/api/services")).body).toHaveLength(0);
-    expect((await call(admin).get("/api/services?status=all")).body[0]).toMatchObject({ isActive: false, price: 175000 });
-    expect((await call(admin).post("/api/service-orders").send({ serviceId })).body.error.code).toBe("SERVICE_INACTIVE");
+    await call(admin).patch(`/api/v1/services/${serviceId}`).send({ isActive: false, price: 175000 });
+    expect((await call(admin).get("/api/v1/services")).body).toHaveLength(0);
+    expect((await call(admin).get("/api/v1/services?status=all")).body[0]).toMatchObject({ isActive: false, price: 175000 });
+    expect((await call(admin).post("/api/v1/service-orders").send({ serviceId })).body.error.code).toBe("SERVICE_INACTIVE");
 
     await createUser({ username: "agent", permissions: ["services.view"] });
     const agent = await bearerFor(app, "agent", "Utilisateur2026");
-    expect((await call(agent).post("/api/services").send({ name: "X", price: 1 })).status).toBe(403);
+    expect((await call(agent).post("/api/v1/services").send({ name: "X", price: 1 })).status).toBe(403);
   });
 });
 
 describe("Prestations", () => {
   it("demande → attribution → statuts historisés → acompte → livraison à crédit → règlement de la créance", async () => {
-    const client = (await call(admin).post("/api/customers").send({ name: "Mamadou Bah", creditLimit: 100000 })).body;
+    const client = (await call(admin).post("/api/v1/customers").send({ name: "Mamadou Bah", creditLimit: 100000 })).body;
     const tech = await createUser({ username: "tech", permissions: ["services.view", "services.update"] });
 
     const created = await call(admin)
-      .post("/api/service-orders")
+      .post("/api/v1/service-orders")
       .send({ serviceId, customerId: client.id, description: "Écran Samsung A12 cassé", discount: 10000, assignedToId: tech.id });
     expect(created.status).toBe(201);
     expect(created.body).toMatchObject({
@@ -85,10 +85,10 @@ describe("Prestations", () => {
     expect((await status(t, id, "DONE")).body.status).toBe("DONE");
 
     // Acompte : caisse ouverte obligatoire ; jamais plus que le reste dû.
-    expect((await call(admin).post(`/api/service-orders/${id}/payments`).send({ amount: 50000, paymentMethodId: methods["Espèces"] })).body.error.code).toBe("NO_CASH_SESSION");
-    await call(admin).post("/api/cash/sessions").send({ cashRegisterId: registerId, openingFloat: 0 });
-    expect((await call(admin).post(`/api/service-orders/${id}/payments`).send({ amount: 200000, paymentMethodId: methods["Espèces"] })).body.error.code).toBe("OVERPAYMENT");
-    const receipt = await call(admin).post(`/api/service-orders/${id}/payments`).send({ amount: 50000, paymentMethodId: methods["Espèces"], tendered: 60000 });
+    expect((await call(admin).post(`/api/v1/service-orders/${id}/payments`).send({ amount: 50000, paymentMethodId: methods["Espèces"] })).body.error.code).toBe("NO_CASH_SESSION");
+    await call(admin).post("/api/v1/cash/sessions").send({ cashRegisterId: registerId, openingFloat: 0 });
+    expect((await call(admin).post(`/api/v1/service-orders/${id}/payments`).send({ amount: 200000, paymentMethodId: methods["Espèces"] })).body.error.code).toBe("OVERPAYMENT");
+    const receipt = await call(admin).post(`/api/v1/service-orders/${id}/payments`).send({ amount: 50000, paymentMethodId: methods["Espèces"], tendered: 60000 });
     expect(receipt.status).toBe(201);
     expect(receipt.body).toMatchObject({ number: `REC-${YEAR}-000001`, amount: 50000, change: 10000, allocations: [{ kind: "service", number: `PRE-${YEAR}-000001`, amount: 50000 }] });
     expect(await cashExpected(admin)).toBe(50000);
@@ -102,44 +102,44 @@ describe("Prestations", () => {
     expect(await balanceOf(client.id)).toBe(90000);
 
     // Règlement de la créance depuis la fiche client : il solde la prestation.
-    const settle = await call(admin).post(`/api/customers/${client.id}/payments`).send({ amount: 90000, paymentMethodId: methods["Espèces"] });
+    const settle = await call(admin).post(`/api/v1/customers/${client.id}/payments`).send({ amount: 90000, paymentMethodId: methods["Espèces"] });
     expect(settle.status).toBe(201);
     expect(settle.body.allocations).toEqual([expect.objectContaining({ kind: "service", serviceOrderId: id, amount: 90000 })]);
     expect(await balanceOf(client.id)).toBe(0);
-    expect((await call(admin).get(`/api/service-orders/${id}`)).body).toMatchObject({ paidAmount: 140000, due: 0, canPay: false });
+    expect((await call(admin).get(`/api/v1/service-orders/${id}`)).body).toMatchObject({ paidAmount: 140000, due: 0, canPay: false });
 
     // Liste : filtres et compteurs.
-    const list = (await call(admin).get(`/api/service-orders?customerId=${client.id}`)).body;
+    const list = (await call(admin).get(`/api/v1/service-orders?customerId=${client.id}`)).body;
     expect(list).toMatchObject({ total: 1, summary: { pending: 0, inProgress: 0, done: 0 } });
   });
 
   it("livraison sans client identifié : le solde doit être encaissé ; plafond de crédit respecté", async () => {
-    const anonymous = (await call(admin).post("/api/service-orders").send({ serviceId, price: 20000 })).body;
+    const anonymous = (await call(admin).post("/api/v1/service-orders").send({ serviceId, price: 20000 })).body;
     await status(admin, anonymous.id, "IN_PROGRESS");
     await status(admin, anonymous.id, "DONE");
     expect((await status(admin, anonymous.id, "DELIVERED")).body.error.code).toBe("PAYMENT_REQUIRED");
-    await call(admin).post("/api/cash/sessions").send({ cashRegisterId: registerId });
-    await call(admin).post(`/api/service-orders/${anonymous.id}/payments`).send({ amount: 20000, paymentMethodId: methods["Orange Money"], reference: "OM-1" });
+    await call(admin).post("/api/v1/cash/sessions").send({ cashRegisterId: registerId });
+    await call(admin).post(`/api/v1/service-orders/${anonymous.id}/payments`).send({ amount: 20000, paymentMethodId: methods["Orange Money"], reference: "OM-1" });
     expect((await status(admin, anonymous.id, "DELIVERED")).body).toMatchObject({ status: "DELIVERED", creditAmount: 0 });
 
-    const client = (await call(admin).post("/api/customers").send({ name: "Sans crédit" })).body;
-    const order = (await call(admin).post("/api/service-orders").send({ serviceId, customerId: client.id })).body;
+    const client = (await call(admin).post("/api/v1/customers").send({ name: "Sans crédit" })).body;
+    const order = (await call(admin).post("/api/v1/service-orders").send({ serviceId, customerId: client.id })).body;
     await status(admin, order.id, "IN_PROGRESS");
     await status(admin, order.id, "DONE");
     expect((await status(admin, order.id, "DELIVERED")).body.error.code).toBe("CREDIT_LIMIT_EXCEEDED");
   });
 
   it("annulation : motif, remboursement des acomptes depuis la caisse ; modification bornée par l'acompte", async () => {
-    const order = (await call(admin).post("/api/service-orders").send({ serviceId })).body;
-    await call(admin).post("/api/cash/sessions").send({ cashRegisterId: registerId, openingFloat: 10000 });
-    await call(admin).post(`/api/service-orders/${order.id}/payments`).send({ amount: 60000, paymentMethodId: methods["Espèces"] });
+    const order = (await call(admin).post("/api/v1/service-orders").send({ serviceId })).body;
+    await call(admin).post("/api/v1/cash/sessions").send({ cashRegisterId: registerId, openingFloat: 10000 });
+    await call(admin).post(`/api/v1/service-orders/${order.id}/payments`).send({ amount: 60000, paymentMethodId: methods["Espèces"] });
     expect(await cashExpected(admin)).toBe(70000);
 
-    expect((await call(admin).patch(`/api/service-orders/${order.id}`).send({ price: 50000 })).body.error.code).toBe("TOTAL_BELOW_PAID");
-    expect((await call(admin).patch(`/api/service-orders/${order.id}`).send({ price: 160000, discount: 5000 })).body).toMatchObject({ total: 155000, due: 95000 });
+    expect((await call(admin).patch(`/api/v1/service-orders/${order.id}`).send({ price: 50000 })).body.error.code).toBe("TOTAL_BELOW_PAID");
+    expect((await call(admin).patch(`/api/v1/service-orders/${order.id}`).send({ price: 160000, discount: 5000 })).body).toMatchObject({ total: 155000, due: 95000 });
 
-    expect((await call(admin).post(`/api/service-orders/${order.id}/cancel`).send({ reason: "Client parti" })).body.error.code).toBe("REFUND_METHOD_REQUIRED");
-    const cancelled = await call(admin).post(`/api/service-orders/${order.id}/cancel`).send({ reason: "Client parti", refund: { paymentMethodId: methods["Espèces"] } });
+    expect((await call(admin).post(`/api/v1/service-orders/${order.id}/cancel`).send({ reason: "Client parti" })).body.error.code).toBe("REFUND_METHOD_REQUIRED");
+    const cancelled = await call(admin).post(`/api/v1/service-orders/${order.id}/cancel`).send({ reason: "Client parti", refund: { paymentMethodId: methods["Espèces"] } });
     expect(cancelled.body).toMatchObject({ status: "CANCELLED", paidAmount: 0, due: 0, cancellation: { reason: "Client parti" } });
     expect(cancelled.body.payments.map((p: { type: string; amount: number }) => [p.type, p.amount])).toEqual([
       ["payment", 60000],
@@ -153,12 +153,12 @@ describe("Prestations", () => {
     const mine = await createUser({ username: "tech", permissions: ["services.view", "services.update"] });
     await prisma.rolePermission.updateMany({ where: { permission: "services.view", role: { name: "Rôle tech" } }, data: { scope: "OWN" } });
     const t = await bearerFor(app, "tech", "Utilisateur2026");
-    const a = (await call(admin).post("/api/service-orders").send({ serviceId, assignedToId: mine.id })).body;
-    const b = (await call(admin).post("/api/service-orders").send({ serviceId })).body;
-    const list = (await call(t).get("/api/service-orders")).body;
+    const a = (await call(admin).post("/api/v1/service-orders").send({ serviceId, assignedToId: mine.id })).body;
+    const b = (await call(admin).post("/api/v1/service-orders").send({ serviceId })).body;
+    const list = (await call(t).get("/api/v1/service-orders")).body;
     expect(list.items.map((o: { id: string }) => o.id)).toEqual([a.id]);
-    expect((await call(t).get(`/api/service-orders/${b.id}`)).status).toBe(404);
+    expect((await call(t).get(`/api/v1/service-orders/${b.id}`)).status).toBe(404);
     expect((await status(t, b.id, "IN_PROGRESS")).status).toBe(404);
-    expect((await call(t).post(`/api/service-orders/${a.id}/assign`).send({ assignedToId: null })).status).toBe(403);
+    expect((await call(t).post(`/api/v1/service-orders/${a.id}/assign`).send({ assignedToId: null })).status).toBe(403);
   });
 });

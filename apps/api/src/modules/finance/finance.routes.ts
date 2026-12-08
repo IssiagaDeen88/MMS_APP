@@ -21,7 +21,7 @@ financeRouter.use(authenticate());
 
 // Trésorerie -----------------------------------------------------------------
 
-/** GET /api/finance/treasury?from&to : état par mode de paiement (reçu, sorti, solde). */
+/** GET /api/v1/finance/treasury?from&to : état par mode de paiement (reçu, sorti, solde). */
 financeRouter.get("/treasury", requirePermission("finance.view"), async (req, res) => {
   res.json(await treasury.getTreasury(getAuth(req), req.query));
 });

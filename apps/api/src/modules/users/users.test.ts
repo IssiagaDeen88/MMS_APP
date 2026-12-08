@@ -22,7 +22,7 @@ async function makeRole(name: string, permissions: { code: string; scope?: "OWN"
 }
 
 async function createViaApi(auth: string, body: Record<string, unknown>) {
-  return request(app).post("/api/users").set("Authorization", auth).send(body);
+  return request(app).post("/api/v1/users").set("Authorization", auth).send(body);
 }
 
 beforeEach(async () => {
@@ -65,7 +65,7 @@ describe("Création d'un utilisateur", () => {
     expect(JSON.stringify(res.body)).not.toContain("passwordHash");
 
     const login = await request(app)
-      .post("/api/auth/login")
+      .post("/api/v1/auth/login")
       .send({ login: "awa.camara", password: res.body.temporaryPassword, client: "mobile" });
     expect(login.body.mustChangePassword).toBe(true);
 
@@ -108,26 +108,26 @@ describe("Liste et fiche", () => {
     const archived = await createUser({ username: "ancien", permissions: [] });
     await prisma.user.update({ where: { id: archived.id }, data: { status: "ARCHIVED" } });
 
-    const all = await request(app).get("/api/users").set("Authorization", admin);
+    const all = await request(app).get("/api/v1/users").set("Authorization", admin);
     expect(all.body.total).toBe(2);
     expect(all.body.items.map((u: { username: string }) => u.username)).toEqual(["admin", "moussa"]);
 
-    const search = await request(app).get("/api/users?q=MOUSS").set("Authorization", admin);
+    const search = await request(app).get("/api/v1/users?q=MOUSS").set("Authorization", admin);
     expect(search.body.items).toHaveLength(1);
 
-    const withArchived = await request(app).get("/api/users?includeArchived=true").set("Authorization", admin);
+    const withArchived = await request(app).get("/api/v1/users?includeArchived=true").set("Authorization", admin);
     expect(withArchived.body.total).toBe(3);
   });
 
   it("fiche : rôles, permissions effectives, sessions ouvertes ; 404 pour un identifiant inconnu", async () => {
-    const res = await request(app).get(`/api/users/${adminId}`).set("Authorization", admin);
+    const res = await request(app).get(`/api/v1/users/${adminId}`).set("Authorization", admin);
     expect(res.status).toBe(200);
     expect(res.body.isSystemAdmin).toBe(true);
     expect(res.body.activeSessions).toBe(1);
     expect(res.body.effectivePermissions.length).toBeGreaterThan(50);
 
     const missing = await request(app)
-      .get("/api/users/01900000-0000-7000-8000-000000000000")
+      .get("/api/v1/users/01900000-0000-7000-8000-000000000000")
       .set("Authorization", admin);
     expect(missing.status).toBe(404);
   });
@@ -135,7 +135,7 @@ describe("Liste et fiche", () => {
   it("refuse l'accès sans la permission users.view", async () => {
     await createUser({ username: "vendeur", password: "Vendeur2026x", permissions: ["sales.view"] });
     const vendeur = await bearerFor(app, "vendeur", "Vendeur2026x");
-    expect((await request(app).get("/api/users").set("Authorization", vendeur)).status).toBe(403);
+    expect((await request(app).get("/api/v1/users").set("Authorization", vendeur)).status).toBe(403);
   });
 });
 
@@ -143,7 +143,7 @@ describe("Modification, rôles et autorisations individuelles", () => {
   it("modifie les informations et n'enregistre dans l'audit que ce qui a changé", async () => {
     const user = await createUser({ username: "fanta", permissions: [] });
     const res = await request(app)
-      .patch(`/api/users/${user.id}`)
+      .patch(`/api/v1/users/${user.id}`)
       .set("Authorization", admin)
       .send({ email: "Fanta@Exemple.GN", fullName: user.fullName });
     expect(res.status).toBe(200);
@@ -158,16 +158,16 @@ describe("Modification, rôles et autorisations individuelles", () => {
     await createUser({ username: "ibrahima", password: "Ibrahima2026", permissions: ["sales.view"] });
     const user = await prisma.user.findUniqueOrThrow({ where: { username: "ibrahima" } });
     const token = await bearerFor(app, "ibrahima", "Ibrahima2026");
-    expect((await request(app).get("/api/users").set("Authorization", token)).status).toBe(403);
+    expect((await request(app).get("/api/v1/users").set("Authorization", token)).status).toBe(403);
 
     const gestion = await makeRole("Gestion des comptes", [{ code: "users.view" }]);
     const res = await request(app)
-      .put(`/api/users/${user.id}/roles`)
+      .put(`/api/v1/users/${user.id}/roles`)
       .set("Authorization", admin)
       .send({ roleIds: [gestion.id] });
     expect(res.status).toBe(200);
 
-    expect((await request(app).get("/api/users").set("Authorization", token)).status).toBe(200);
+    expect((await request(app).get("/api/v1/users").set("Authorization", token)).status).toBe(200);
     const audit = await prisma.auditLog.findFirstOrThrow({ where: { action: "user.roles_changed" } });
     expect(audit.before).toEqual({ roles: ["Rôle ibrahima"] });
     expect(audit.after).toEqual({ roles: ["Gestion des comptes"] });
@@ -176,7 +176,7 @@ describe("Modification, rôles et autorisations individuelles", () => {
   it("autorisations individuelles : un retrait l'emporte, un ajout peut préciser le périmètre", async () => {
     const user = await createUser({ username: "kadiatou", permissions: ["sales.view", "sales.create"] });
     const res = await request(app)
-      .put(`/api/users/${user.id}/permissions`)
+      .put(`/api/v1/users/${user.id}/permissions`)
       .set("Authorization", admin)
       .send({
         overrides: [
@@ -201,13 +201,13 @@ describe("Mot de passe et statut du compte", () => {
     const token = await bearerFor(app, "sekou", "Sekou2026xx");
     await prisma.user.update({ where: { id: user.id }, data: { lockedUntil: new Date(Date.now() + 600_000) } });
 
-    const res = await request(app).post(`/api/users/${user.id}/reset-password`).set("Authorization", admin);
+    const res = await request(app).post(`/api/v1/users/${user.id}/reset-password`).set("Authorization", admin);
     expect(res.status).toBe(200);
     expect(res.body.temporaryPassword).toEqual(expect.any(String));
 
-    expect((await request(app).get("/api/auth/me").set("Authorization", token)).status).toBe(401);
+    expect((await request(app).get("/api/v1/auth/me").set("Authorization", token)).status).toBe(401);
     const login = await request(app)
-      .post("/api/auth/login")
+      .post("/api/v1/auth/login")
       .send({ login: "sekou", password: res.body.temporaryPassword, client: "mobile" });
     expect(login.status).toBe(200);
     expect(login.body.mustChangePassword).toBe(true);
@@ -217,15 +217,15 @@ describe("Mot de passe et statut du compte", () => {
     const user = await createUser({ username: "mariama", password: "Mariama2026", permissions: [] });
     const token = await bearerFor(app, "mariama", "Mariama2026");
 
-    const off = await request(app).post(`/api/users/${user.id}/disable`).set("Authorization", admin);
+    const off = await request(app).post(`/api/v1/users/${user.id}/disable`).set("Authorization", admin);
     expect(off.body.status).toBe("DISABLED");
     expect(off.body.activeSessions).toBe(0);
-    expect((await request(app).get("/api/auth/me").set("Authorization", token)).status).toBe(401);
-    const refused = await request(app).post("/api/auth/login").send({ login: "mariama", password: "Mariama2026" });
+    expect((await request(app).get("/api/v1/auth/me").set("Authorization", token)).status).toBe(401);
+    const refused = await request(app).post("/api/v1/auth/login").send({ login: "mariama", password: "Mariama2026" });
     expect(refused.body.error.code).toBe("ACCOUNT_DISABLED");
 
-    await request(app).post(`/api/users/${user.id}/enable`).set("Authorization", admin);
-    expect((await request(app).post("/api/auth/login").send({ login: "mariama", password: "Mariama2026" })).status).toBe(200);
+    await request(app).post(`/api/v1/users/${user.id}/enable`).set("Authorization", admin);
+    expect((await request(app).post("/api/v1/auth/login").send({ login: "mariama", password: "Mariama2026" })).status).toBe(200);
 
     const actions = (await prisma.auditLog.findMany({ where: { entityId: user.id }, select: { action: true } })).map((a) => a.action);
     expect(actions).toEqual(expect.arrayContaining(["user.disabled", "user.enabled"]));
@@ -233,26 +233,26 @@ describe("Mot de passe et statut du compte", () => {
 
   it("archivage : compte masqué et non modifiable tant qu'il n'est pas réactivé", async () => {
     const user = await createUser({ username: "alpha", permissions: [] });
-    await request(app).post(`/api/users/${user.id}/archive`).set("Authorization", admin);
-    const res = await request(app).patch(`/api/users/${user.id}`).set("Authorization", admin).send({ fullName: "Alpha B" });
+    await request(app).post(`/api/v1/users/${user.id}/archive`).set("Authorization", admin);
+    const res = await request(app).patch(`/api/v1/users/${user.id}`).set("Authorization", admin).send({ fullName: "Alpha B" });
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe("USER_ARCHIVED");
   });
 
   it("on ne peut ni se désactiver, ni s'archiver, ni se retirer son rôle d'administrateur", async () => {
-    expect((await request(app).post(`/api/users/${adminId}/disable`).set("Authorization", admin)).body.error.code).toBe(
+    expect((await request(app).post(`/api/v1/users/${adminId}/disable`).set("Authorization", admin)).body.error.code).toBe(
       "SELF_ACTION",
     );
-    expect((await request(app).post(`/api/users/${adminId}/archive`).set("Authorization", admin)).status).toBe(400);
+    expect((await request(app).post(`/api/v1/users/${adminId}/archive`).set("Authorization", admin)).status).toBe(400);
 
     const other = await makeRole("Autre", [{ code: "sales.view" }]);
     const res = await request(app)
-      .put(`/api/users/${adminId}/roles`)
+      .put(`/api/v1/users/${adminId}/roles`)
       .set("Authorization", admin)
       .send({ roleIds: [other.id] });
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe("SELF_ACTION");
-    expect((await request(app).post(`/api/users/${adminId}/reset-password`).set("Authorization", admin)).status).toBe(400);
+    expect((await request(app).post(`/api/v1/users/${adminId}/reset-password`).set("Authorization", admin)).status).toBe(400);
   });
 });
 
@@ -289,9 +289,9 @@ describe("Pas de prise de pouvoir (gestionnaire qui n'est pas Administrateur gé
 
   it("ne peut ni modifier, ni réinitialiser, ni désactiver un administrateur", async () => {
     for (const call of [
-      request(app).patch(`/api/users/${adminId}`).set("Authorization", manager).send({ fullName: "Pirate" }),
-      request(app).post(`/api/users/${adminId}/reset-password`).set("Authorization", manager),
-      request(app).post(`/api/users/${adminId}/disable`).set("Authorization", manager),
+      request(app).patch(`/api/v1/users/${adminId}`).set("Authorization", manager).send({ fullName: "Pirate" }),
+      request(app).post(`/api/v1/users/${adminId}/reset-password`).set("Authorization", manager),
+      request(app).post(`/api/v1/users/${adminId}/disable`).set("Authorization", manager),
     ]) {
       const res = await call;
       expect(res.status).toBe(403);
@@ -302,7 +302,7 @@ describe("Pas de prise de pouvoir (gestionnaire qui n'est pas Administrateur gé
   it("ne peut pas accorder individuellement une permission qu'il n'a pas", async () => {
     const user = await createUser({ username: "cible", permissions: [] });
     const res = await request(app)
-      .put(`/api/users/${user.id}/permissions`)
+      .put(`/api/v1/users/${user.id}/permissions`)
       .set("Authorization", manager)
       .send({ overrides: [{ code: "audit.view", granted: true }] });
     expect(res.status).toBe(403);

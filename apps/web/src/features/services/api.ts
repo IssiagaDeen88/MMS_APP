@@ -5,7 +5,7 @@ import type { Page } from "@/features/users/types";
 import { api } from "@/lib/api-client";
 
 // ---------------------------------------------------------------------------
-// Types (réponses de /api/service-categories, /api/services, /api/service-orders)
+// Types (réponses de /api/v1/service-categories, /api/v1/services, /api/v1/service-orders)
 // ---------------------------------------------------------------------------
 
 export interface ServiceCategory {

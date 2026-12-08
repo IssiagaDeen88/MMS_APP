@@ -44,7 +44,7 @@ await resetDatabase();
 await seedAdmin();
 
 const app = createApp();
-const token = `Bearer ${(await request(app).post("/api/auth/login").send({ login: E2E_USERS.admin.login, password: E2E_USERS.admin.password, client: "mobile" })).body.accessToken as string}`;
+const token = `Bearer ${(await request(app).post("/api/v1/auth/login").send({ login: E2E_USERS.admin.login, password: E2E_USERS.admin.password, client: "mobile" })).body.accessToken as string}`;
 async function post<T = { id: string }>(path: string, body: object): Promise<T> {
   const res = await request(app).post(path).set("Authorization", token).send(body);
   if (res.status >= 300) throw new Error(`Jeu de départ : ${path} → ${res.status} ${JSON.stringify(res.body)}`);
@@ -57,17 +57,17 @@ await prisma.cashRegister.create({ data: { branchId: branch.id, name: "Caisse 2"
 const cashierTemplate = ROLE_TEMPLATES.find((t) => t.key === "cashier")!;
 await createUser({ username: E2E_USERS.cashier.login, password: E2E_USERS.cashier.password, permissions: cashierTemplate.permissions.map((p) => p.code) });
 
-const units = await post<{ units: { id: string; name: string }[] }>("/api/units/common", {});
+const units = await post<{ units: { id: string; name: string }[] }>("/api/v1/units/common", {});
 const piece = units.units.find((u) => u.name === "Pièce")!.id;
-await post("/api/products", { name: "Savon Lux", salePrice: 2500, purchasePrice: 1500, unitId: piece, barcode: "6001234567890", initialStock: { quantity: 50, unitCost: 1500 } });
-await post("/api/products", { name: "Riz parfumé 5 kg", salePrice: 45000, purchasePrice: 38000, unitId: piece, initialStock: { quantity: 20, unitCost: 38000 } });
-const repair = await post("/api/service-categories", { name: "Réparation" });
-await post("/api/services", { name: "Réparation écran", categoryId: repair.id, price: 150000 });
-await post("/api/services", { name: "Photocopie", price: 500 });
-await post("/api/customers", { name: "Awa Camara", phone: "622 11 22 33", creditLimit: 1_000_000 });
-await post("/api/finance/expense-categories", { name: "Carburant" });
+await post("/api/v1/products", { name: "Savon Lux", salePrice: 2500, purchasePrice: 1500, unitId: piece, barcode: "6001234567890", initialStock: { quantity: 50, unitCost: 1500 } });
+await post("/api/v1/products", { name: "Riz parfumé 5 kg", salePrice: 45000, purchasePrice: 38000, unitId: piece, initialStock: { quantity: 20, unitCost: 38000 } });
+const repair = await post("/api/v1/service-categories", { name: "Réparation" });
+await post("/api/v1/services", { name: "Réparation écran", categoryId: repair.id, price: 150000 });
+await post("/api/v1/services", { name: "Photocopie", price: 500 });
+await post("/api/v1/customers", { name: "Awa Camara", phone: "622 11 22 33", creditLimit: 1_000_000 });
+await post("/api/v1/finance/expense-categories", { name: "Carburant" });
 const orangeMoney = await prisma.paymentMethod.findFirstOrThrow({ where: { name: "Orange Money" } });
-await post("/api/finance/adjustments", { paymentMethodId: orangeMoney.id, type: "opening_balance", direction: "in", amount: 500_000, reason: "Solde au démarrage" });
+await post("/api/v1/finance/adjustments", { paymentMethodId: orangeMoney.id, type: "opening_balance", direction: "in", amount: 500_000, reason: "Solde au démarrage" });
 // Dépenses au-delà de 100 000 GNF : validées par un responsable (parcours « dépense »).
 await prisma.company.updateMany({ data: { expenseApprovalThreshold: 100_000n } });
 

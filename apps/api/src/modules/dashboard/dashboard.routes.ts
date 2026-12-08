@@ -7,12 +7,12 @@ import { getDashboard, getMyActivity } from "./dashboard.service.js";
 export const dashboardRouter: ExpressRouter = Router();
 dashboardRouter.use(authenticate());
 
-/** GET /api/dashboard?periode=jour|7j|30j|mois|12m&graphique=7j|30j|12m */
+/** GET /api/v1/dashboard?periode=jour|7j|30j|mois|12m&graphique=7j|30j|12m */
 dashboardRouter.get("/", requirePermission("dashboard.view"), async (req, res) => {
   res.json(await getDashboard(getAuth(req), req.query));
 });
 
-/** GET /api/dashboard/mine : mes chiffres (aujourd'hui, ce mois, cette année). Chacun ne voit que les siens. */
+/** GET /api/v1/dashboard/mine : mes chiffres (aujourd'hui, ce mois, cette année). Chacun ne voit que les siens. */
 dashboardRouter.get("/mine", async (req, res) => {
   res.json(await getMyActivity(getAuth(req)));
 });

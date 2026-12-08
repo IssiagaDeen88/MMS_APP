@@ -8,7 +8,7 @@ export const reportsRouter: ExpressRouter = Router();
 reportsRouter.use(authenticate());
 
 /**
- * GET /api/reports/:key?format=json|pdf|xlsx&…filtres
+ * GET /api/v1/reports/:key?format=json|pdf|xlsx&…filtres
  * json : aperçu (Consulter les rapports) ; pdf / xlsx : fichier (Exporter les rapports en plus).
  */
 reportsRouter.get("/:key", requirePermission("reports.view"), async (req, res) => {

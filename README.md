@@ -57,7 +57,7 @@ docs/         Cahier des charges et décisions techniques
 2. Lancer l'API (`pnpm dev`), puis l'application : `pnpm --filter @micka/mobile start`.
 3. Scanner le QR code affiché avec Expo Go. L'application joint l'API de l'ordinateur sur le port 4000
    (autoriser ce port dans le pare-feu Windows si la connexion échoue).
-4. Autre serveur (recette, production) : définir `EXPO_PUBLIC_API_URL` (ex. `https://api.exemple.gn/api`).
+4. Autre serveur (recette, production) : définir `EXPO_PUBLIC_API_URL` (ex. `https://api.exemple.gn/api/v1`).
 
 ### Données de démonstration
 

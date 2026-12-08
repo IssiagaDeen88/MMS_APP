@@ -13,7 +13,7 @@ branchesRouter.use(authenticate());
 const branchSelect = { id: true, name: true, address: true, phone: true, isActive: true } as const;
 
 /**
- * GET /api/branches : agences de l'entreprise (lecture seule).
+ * GET /api/v1/branches : agences de l'entreprise (lecture seule).
  * Utilisée par les formulaires (ex. agence d'un utilisateur).
  */
 branchesRouter.get("/", requireAnyPermission("users.view", "settings.view"), async (req, res) => {
@@ -26,7 +26,7 @@ branchesRouter.get("/", requireAnyPermission("users.view", "settings.view"), asy
 });
 
 /**
- * PATCH /api/branches/:id : nom, adresse, téléphone.
+ * PATCH /api/v1/branches/:id : nom, adresse, téléphone.
  * V1 : une seule agence (le Siège) ; la création d'agences viendra avec la gestion multi-agences.
  */
 branchesRouter.patch("/:id", requirePermission("settings.update"), async (req, res) => {

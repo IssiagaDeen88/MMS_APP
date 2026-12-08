@@ -134,7 +134,7 @@ export function useUploadLogo() {
     mutationFn: async (file: File) => {
       const token = api.getAccessToken();
       const send = (bearer: string | null) =>
-        fetch("/api/settings/logo", {
+        fetch("/api/v1/settings/logo", {
           method: "PUT",
           headers: { "Content-Type": file.type || "application/octet-stream", ...(bearer && { Authorization: `Bearer ${bearer}` }) },
           body: file,

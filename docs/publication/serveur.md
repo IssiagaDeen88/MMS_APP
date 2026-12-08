@@ -13,7 +13,7 @@ Navigateur / application mobile
 │  web : Caddy                                              │
 │   - certificat HTTPS automatique (Let's Encrypt)          │
 │   - sert le site compilé                                  │
-│   - /api/*  ──────────────►  api : Node.js (port 4000)    │
+│   - /api/v1/*  ──────────────►  api : Node.js (port 4000)    │
 └───────────────────────────────────────┬──────────────────┘
                                         │ TLS
                                         ▼
@@ -21,7 +21,7 @@ Navigateur / application mobile
 ```
 
 - L'API tourne **en permanence** : elle ferme automatiquement les caisses, envoie les notifications et fait le ménage chaque jour. Pas d'hébergement « serverless » ni d'offre qui met le serveur en veille.
-- Le site et l'API partagent la **même adresse** (`https://<domaine>` et `https://<domaine>/api`).
+- Le site et l'API partagent la **même adresse** (`https://<domaine>` et `https://<domaine>/api/v1`).
 - Aucun fichier n'est stocké sur le serveur : tout est dans la base. Seuls les certificats HTTPS sont conservés (volume `caddy_data`).
 
 | Fichier | Rôle |
@@ -84,7 +84,7 @@ docker compose up -d
 
 # 5. Vérifier.
 docker compose ps                          # api : healthy
-curl https://recette.exemple.com/api/health
+curl https://recette.exemple.com/api/v1/health
 ```
 
 Le certificat HTTPS est obtenu automatiquement au premier accès (le domaine doit déjà pointer vers le serveur et les ports 80/443 être ouverts).
@@ -113,7 +113,7 @@ Pendant le remplacement de l'API, le service est coupé quelques secondes. L'app
 | Journal de l'API | `docker compose logs -f api` |
 | Journal du serveur Web | `docker compose logs -f web` |
 | Redémarrer l'API | `docker compose restart api` |
-| État de l'API et de la base | `curl https://<domaine>/api/health` |
+| État de l'API et de la base | `curl https://<domaine>/api/v1/health` |
 
 - Les journaux sont limités à 5 fichiers de 10 Mo par service.
 - Les erreurs sont aussi envoyées à Sentry si `SENTRY_DSN` (API) et `VITE_SENTRY_DSN` (site) sont renseignés. Après un changement de `VITE_SENTRY_*`, reconstruire le site : `docker compose build web && docker compose up -d web`.

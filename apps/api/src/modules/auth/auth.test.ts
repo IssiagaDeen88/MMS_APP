@@ -28,7 +28,7 @@ function getRefreshCookie(res: request.Response): string | undefined {
 }
 
 async function loginAs(login: string, password: string, client: "web" | "mobile" = "web") {
-  return request(app).post("/api/auth/login").send({ login, password, client });
+  return request(app).post("/api/v1/auth/login").send({ login, password, client });
 }
 
 beforeEach(async () => {
@@ -40,7 +40,7 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-describe("POST /api/auth/login", () => {
+describe("POST /api/v1/auth/login", () => {
   it("connecte avec l'e-mail (Web) : jeton d'accès + cookie httpOnly, pas de jeton de session dans le corps", async () => {
     const res = await loginAs("ADMIN@test.gn", ADMIN_PASSWORD);
 
@@ -53,7 +53,7 @@ describe("POST /api/auth/login", () => {
     expect(cookie).toBeDefined();
     expect(cookie).toMatch(/HttpOnly/i);
     expect(cookie).toMatch(/SameSite=Strict/i);
-    expect(cookie).toMatch(/Path=\/api\/auth/);
+    expect(cookie).toMatch(/Path=\/api\/v1\/auth/);
   });
 
   it("connecte avec l'identifiant court", async () => {
@@ -78,7 +78,7 @@ describe("POST /api/auth/login", () => {
   });
 
   it("refuse une requête incomplète avec des messages en français", async () => {
-    const res = await request(app).post("/api/auth/login").send({ login: "admin" });
+    const res = await request(app).post("/api/v1/auth/login").send({ login: "admin" });
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe("VALIDATION_ERROR");
     expect(res.body.error.details[0].message).toBe("Le mot de passe est obligatoire.");
@@ -113,10 +113,10 @@ describe("POST /api/auth/login", () => {
   });
 });
 
-describe("GET /api/auth/me", () => {
+describe("GET /api/v1/auth/me", () => {
   it("renvoie l'utilisateur, l'entreprise et TOUTES les permissions pour l'Administrateur général", async () => {
     const { body } = await loginAs("admin", ADMIN_PASSWORD);
-    const res = await request(app).get("/api/auth/me").set("Authorization", `Bearer ${body.accessToken}`);
+    const res = await request(app).get("/api/v1/auth/me").set("Authorization", `Bearer ${body.accessToken}`);
 
     expect(res.status).toBe(200);
     expect(res.body.user.username).toBe("admin");
@@ -129,32 +129,32 @@ describe("GET /api/auth/me", () => {
   });
 
   it("refuse sans jeton ou avec un jeton falsifié", async () => {
-    expect((await request(app).get("/api/auth/me")).status).toBe(401);
-    const forged = await request(app).get("/api/auth/me").set("Authorization", "Bearer abc.def.ghi");
+    expect((await request(app).get("/api/v1/auth/me")).status).toBe(401);
+    const forged = await request(app).get("/api/v1/auth/me").set("Authorization", "Bearer abc.def.ghi");
     expect(forged.status).toBe(401);
     expect(forged.body.error.code).toBe("UNAUTHENTICATED");
   });
 });
 
-describe("POST /api/auth/refresh", () => {
+describe("POST /api/v1/auth/refresh", () => {
   it("Web : renouvelle via le cookie et change le jeton de session (rotation)", async () => {
     const login = await loginAs("admin", ADMIN_PASSWORD);
     const cookie = getRefreshCookie(login)!;
 
-    const res = await request(app).post("/api/auth/refresh").set("Cookie", cookie).send({});
+    const res = await request(app).post("/api/v1/auth/refresh").set("Cookie", cookie).send({});
     expect(res.status).toBe(200);
     expect(res.body.accessToken).toEqual(expect.any(String));
     const newCookie = getRefreshCookie(res)!;
     expect(newCookie.split(";")[0]).not.toBe(cookie.split(";")[0]);
 
-    const me = await request(app).get("/api/auth/me").set("Authorization", `Bearer ${res.body.accessToken}`);
+    const me = await request(app).get("/api/v1/auth/me").set("Authorization", `Bearer ${res.body.accessToken}`);
     expect(me.status).toBe(200);
   });
 
   it("mobile : renouvelle via le corps de la requête", async () => {
     const login = await loginAs("admin", ADMIN_PASSWORD, "mobile");
     const res = await request(app)
-      .post("/api/auth/refresh")
+      .post("/api/v1/auth/refresh")
       .send({ client: "mobile", refreshToken: login.body.refreshToken });
     expect(res.status).toBe(200);
     expect(res.body.refreshToken).not.toBe(login.body.refreshToken);
@@ -162,17 +162,17 @@ describe("POST /api/auth/refresh", () => {
 
   it("ancien jeton réutilisé juste après renouvellement (2 onglets) : refusé sans tout déconnecter", async () => {
     const login = await loginAs("admin", ADMIN_PASSWORD, "mobile");
-    const first = await request(app).post("/api/auth/refresh").send({ client: "mobile", refreshToken: login.body.refreshToken });
-    const again = await request(app).post("/api/auth/refresh").send({ client: "mobile", refreshToken: login.body.refreshToken });
+    const first = await request(app).post("/api/v1/auth/refresh").send({ client: "mobile", refreshToken: login.body.refreshToken });
+    const again = await request(app).post("/api/v1/auth/refresh").send({ client: "mobile", refreshToken: login.body.refreshToken });
 
     expect(again.status).toBe(401);
-    const stillValid = await request(app).post("/api/auth/refresh").send({ client: "mobile", refreshToken: first.body.refreshToken });
+    const stillValid = await request(app).post("/api/v1/auth/refresh").send({ client: "mobile", refreshToken: first.body.refreshToken });
     expect(stillValid.status).toBe(200);
   });
 
   it("ancien jeton réutilisé plus tard (vol probable) : toutes les sessions sont fermées", async () => {
     const login = await loginAs("admin", ADMIN_PASSWORD, "mobile");
-    const first = await request(app).post("/api/auth/refresh").send({ client: "mobile", refreshToken: login.body.refreshToken });
+    const first = await request(app).post("/api/v1/auth/refresh").send({ client: "mobile", refreshToken: login.body.refreshToken });
 
     // On simule un renouvellement effectué il y a 5 minutes.
     await prisma.session.updateMany({
@@ -180,56 +180,56 @@ describe("POST /api/auth/refresh", () => {
       data: { revokedAt: new Date(Date.now() - 5 * 60_000) },
     });
 
-    const stolen = await request(app).post("/api/auth/refresh").send({ client: "mobile", refreshToken: login.body.refreshToken });
+    const stolen = await request(app).post("/api/v1/auth/refresh").send({ client: "mobile", refreshToken: login.body.refreshToken });
     expect(stolen.status).toBe(401);
 
-    const legit = await request(app).post("/api/auth/refresh").send({ client: "mobile", refreshToken: first.body.refreshToken });
+    const legit = await request(app).post("/api/v1/auth/refresh").send({ client: "mobile", refreshToken: first.body.refreshToken });
     expect(legit.status).toBe(401);
     expect(await prisma.auditLog.count({ where: { action: "auth.token_reuse" } })).toBe(1);
   });
 
   it("refuse sans cookie", async () => {
-    expect((await request(app).post("/api/auth/refresh").send({})).status).toBe(401);
+    expect((await request(app).post("/api/v1/auth/refresh").send({})).status).toBe(401);
   });
 });
 
-describe("POST /api/auth/logout", () => {
+describe("POST /api/v1/auth/logout", () => {
   it("ferme la session : le jeton d'accès et le cookie ne fonctionnent plus", async () => {
     const login = await loginAs("admin", ADMIN_PASSWORD);
     const cookie = getRefreshCookie(login)!;
 
-    const res = await request(app).post("/api/auth/logout").set("Cookie", cookie).send({});
+    const res = await request(app).post("/api/v1/auth/logout").set("Cookie", cookie).send({});
     expect(res.status).toBe(204);
 
-    const me = await request(app).get("/api/auth/me").set("Authorization", `Bearer ${login.body.accessToken}`);
+    const me = await request(app).get("/api/v1/auth/me").set("Authorization", `Bearer ${login.body.accessToken}`);
     expect(me.status).toBe(401);
-    expect((await request(app).post("/api/auth/refresh").set("Cookie", cookie).send({})).status).toBe(401);
+    expect((await request(app).post("/api/v1/auth/refresh").set("Cookie", cookie).send({})).status).toBe(401);
     expect(await prisma.auditLog.count({ where: { action: "auth.logout" } })).toBe(1);
   });
 
   it("fonctionne aussi avec le seul jeton d'accès, et reste sans erreur si répétée", async () => {
     const login = await loginAs("admin", ADMIN_PASSWORD, "mobile");
     const auth = `Bearer ${login.body.accessToken}`;
-    expect((await request(app).post("/api/auth/logout").set("Authorization", auth)).status).toBe(204);
-    expect((await request(app).post("/api/auth/logout").set("Authorization", auth)).status).toBe(204);
-    expect((await request(app).get("/api/auth/me").set("Authorization", auth)).status).toBe(401);
+    expect((await request(app).post("/api/v1/auth/logout").set("Authorization", auth)).status).toBe(204);
+    expect((await request(app).post("/api/v1/auth/logout").set("Authorization", auth)).status).toBe(204);
+    expect((await request(app).get("/api/v1/auth/me").set("Authorization", auth)).status).toBe(401);
   });
 });
 
-describe("POST /api/auth/change-password", () => {
+describe("POST /api/v1/auth/change-password", () => {
   it("refuse un mot de passe actuel incorrect, puis un nouveau mot de passe trop faible", async () => {
     const { body } = await loginAs("admin", ADMIN_PASSWORD);
     const auth = `Bearer ${body.accessToken}`;
 
     const wrong = await request(app)
-      .post("/api/auth/change-password")
+      .post("/api/v1/auth/change-password")
       .set("Authorization", auth)
       .send({ currentPassword: "pas-le-bon-1", newPassword: "NouveauMdp2027" });
     expect(wrong.status).toBe(400);
     expect(wrong.body.error.code).toBe("WRONG_PASSWORD");
 
     const weak = await request(app)
-      .post("/api/auth/change-password")
+      .post("/api/v1/auth/change-password")
       .set("Authorization", auth)
       .send({ currentPassword: ADMIN_PASSWORD, newPassword: "court" });
     expect(weak.status).toBe(400);
@@ -241,13 +241,13 @@ describe("POST /api/auth/change-password", () => {
     const web = await loginAs("admin", ADMIN_PASSWORD);
 
     const res = await request(app)
-      .post("/api/auth/change-password")
+      .post("/api/v1/auth/change-password")
       .set("Authorization", `Bearer ${web.body.accessToken}`)
       .send({ currentPassword: ADMIN_PASSWORD, newPassword: "NouveauMdp2027" });
     expect(res.status).toBe(204);
 
-    expect((await request(app).get("/api/auth/me").set("Authorization", `Bearer ${web.body.accessToken}`)).status).toBe(200);
-    expect((await request(app).get("/api/auth/me").set("Authorization", `Bearer ${phone.body.accessToken}`)).status).toBe(401);
+    expect((await request(app).get("/api/v1/auth/me").set("Authorization", `Bearer ${web.body.accessToken}`)).status).toBe(200);
+    expect((await request(app).get("/api/v1/auth/me").set("Authorization", `Bearer ${phone.body.accessToken}`)).status).toBe(401);
 
     expect((await loginAs("admin", ADMIN_PASSWORD)).status).toBe(401);
     expect((await loginAs("admin", "NouveauMdp2027")).status).toBe(200);
@@ -259,13 +259,13 @@ describe("POST /api/auth/change-password", () => {
     expect(body.mustChangePassword).toBe(true);
     const auth = `Bearer ${body.accessToken}`;
 
-    expect((await request(app).get("/api/auth/me").set("Authorization", auth)).status).toBe(200);
+    expect((await request(app).get("/api/v1/auth/me").set("Authorization", auth)).status).toBe(200);
     const blocked = await request(protectedApp).get("/ventes").set("Authorization", auth);
     expect(blocked.status).toBe(403);
     expect(blocked.body.error.code).toBe("PASSWORD_CHANGE_REQUIRED");
 
     await request(app)
-      .post("/api/auth/change-password")
+      .post("/api/v1/auth/change-password")
       .set("Authorization", auth)
       .send({ currentPassword: "Provisoire2026", newPassword: "Definitif2026" });
     expect((await request(protectedApp).get("/ventes").set("Authorization", auth)).status).toBe(200);

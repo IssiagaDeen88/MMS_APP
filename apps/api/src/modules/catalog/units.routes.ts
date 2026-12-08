@@ -27,13 +27,13 @@ async function assertNameFree(tx: Tx, companyId: string, name: string, excludeId
 const withCount = { _count: { select: { products: true } } } as const;
 const toDto = ({ _count, ...u }: Prisma.UnitGetPayload<{ include: typeof withCount }>) => ({ ...u, productsCount: _count.products });
 
-/** GET /api/units */
+/** GET /api/v1/units */
 unitsRouter.get("/", requirePermission("products.view"), async (req, res) => {
   const rows = await prisma.unit.findMany({ where: { companyId: getAuth(req).companyId }, orderBy: { name: "asc" }, include: withCount });
   res.json(rows.map(toDto));
 });
 
-/** POST /api/units */
+/** POST /api/v1/units */
 unitsRouter.post("/", requirePermission("products.update"), async (req, res) => {
   const auth = getAuth(req);
   const input = unitSchema.parse(req.body);
@@ -46,7 +46,7 @@ unitsRouter.post("/", requirePermission("products.update"), async (req, res) => 
   res.status(201).json(toDto(unit));
 });
 
-/** POST /api/units/common : ajoute les unités courantes qui n'existent pas encore. */
+/** POST /api/v1/units/common : ajoute les unités courantes qui n'existent pas encore. */
 unitsRouter.post("/common", requirePermission("products.update"), async (req, res) => {
   const auth = getAuth(req);
   const added = await prisma.$transaction(async (tx) => {
@@ -67,7 +67,7 @@ unitsRouter.post("/common", requirePermission("products.update"), async (req, re
 });
 
 /**
- * PATCH /api/units/:id
+ * PATCH /api/v1/units/:id
  * « Décimales autorisées » ne peut changer que si aucun produit n'utilise l'unité
  * (sinon des stocks déjà fractionnés deviendraient incohérents).
  */
@@ -103,7 +103,7 @@ unitsRouter.patch("/:id", requirePermission("products.update"), async (req, res)
   res.json(toDto(unit));
 });
 
-/** DELETE /api/units/:id : seulement si aucun produit ne l'utilise. */
+/** DELETE /api/v1/units/:id : seulement si aucun produit ne l'utilise. */
 unitsRouter.delete("/:id", requirePermission("products.update"), async (req, res) => {
   const auth = getAuth(req);
   const id = idSchema.parse(req.params.id);

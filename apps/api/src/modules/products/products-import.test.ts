@@ -11,7 +11,7 @@ beforeEach(async () => {
   await resetDatabase();
   await seedAdmin();
   admin = await bearerFor(app, "admin", ADMIN_PASSWORD);
-  await request(app).post("/api/units/common").set("Authorization", admin).send({});
+  await request(app).post("/api/v1/units/common").set("Authorization", admin).send({});
 });
 
 afterAll(async () => {
@@ -21,13 +21,13 @@ afterAll(async () => {
 const HEADER = "Référence;Désignation;Catégorie;Unité;Code-barres;Prix d'achat (GNF);Prix de vente (GNF);Seuil d'alerte;Suivi du stock;Stock initial;Coût du stock initial (GNF)";
 const csv = (...lines: string[]) => Buffer.from(`﻿${[HEADER, ...lines].join("\r\n")}\r\n`, "utf8");
 const preview = (body: Buffer, token = admin) =>
-  request(app).post("/api/products/import/preview").set("Authorization", token).set("Content-Type", "text/csv").send(body);
+  request(app).post("/api/v1/products/import/preview").set("Authorization", token).set("Content-Type", "text/csv").send(body);
 const importFile = (body: Buffer, token = admin) =>
-  request(app).post("/api/products/import").set("Authorization", token).set("Content-Type", "text/csv").send(body);
+  request(app).post("/api/v1/products/import").set("Authorization", token).set("Content-Type", "text/csv").send(body);
 
 describe("Import de produits (CSV)", () => {
   it("fournit un modèle lisible par Excel, que l'on peut réimporter tel quel", async () => {
-    const res = await request(app).get("/api/products/import/template").set("Authorization", admin).buffer(true).parse((r, cb) => {
+    const res = await request(app).get("/api/v1/products/import/template").set("Authorization", admin).buffer(true).parse((r, cb) => {
       const chunks: Buffer[] = [];
       r.on("data", (c: Buffer) => chunks.push(c));
       r.on("end", () => cb(null, Buffer.concat(chunks)));
@@ -70,7 +70,7 @@ describe("Import de produits (CSV)", () => {
   });
 
   it("refuse les doublons, dans le fichier comme en base", async () => {
-    await request(app).post("/api/products").set("Authorization", admin).send({ name: "Eau 1,5 L", reference: "EAU-15", barcode: "6191234567890", salePrice: 3000 });
+    await request(app).post("/api/v1/products").set("Authorization", admin).send({ name: "Eau 1,5 L", reference: "EAU-15", barcode: "6191234567890", salePrice: 3000 });
     const res = await preview(
       csv(
         "eau-15;Autre eau;;;;;3000;;;;",
@@ -102,8 +102,8 @@ describe("Import de produits (CSV)", () => {
 
   it("importe : références automatiques, catégories créées, stock initial et CUMP, audit", async () => {
     // Une référence saisie à la main occupe déjà le prochain numéro automatique.
-    await request(app).post("/api/products").set("Authorization", admin).send({ name: "Existant", reference: "ART-000001", salePrice: 1000 });
-    const boissons = await request(app).post("/api/categories").set("Authorization", admin).send({ name: "Boissons" });
+    await request(app).post("/api/v1/products").set("Authorization", admin).send({ name: "Existant", reference: "ART-000001", salePrice: 1000 });
+    const boissons = await request(app).post("/api/v1/categories").set("Authorization", admin).send({ name: "Boissons" });
 
     const res = await importFile(
       csv(
@@ -140,12 +140,12 @@ describe("Import de produits (CSV)", () => {
     expect(movements.every((m) => m.type === "MANUAL_IN" && m.reason === "Stock initial" && m.sourceType === "product.import")).toBe(true);
 
     // Les mouvements créés en lot se comportent comme les autres : une sortie suit le CUMP.
-    const exit = await request(app).post("/api/stock/exits").set("Authorization", admin).send({ productId: byName["Fanta 33 cl"]!.id, quantity: 4, reason: "Casse" });
+    const exit = await request(app).post("/api/v1/stock/exits").set("Authorization", admin).send({ productId: byName["Fanta 33 cl"]!.id, quantity: 4, reason: "Casse" });
     expect(exit.status).toBe(201);
     expect(exit.body.stock).toMatchObject({ quantity: 20, averageCost: 4200 });
 
     // Le compteur continue après l'import.
-    const next = await request(app).post("/api/products").set("Authorization", admin).send({ name: "Après import", salePrice: 1000 });
+    const next = await request(app).post("/api/v1/products").set("Authorization", admin).send({ name: "Après import", salePrice: 1000 });
     expect(next.body.reference).toBe("ART-000005");
 
     const audit = await prisma.auditLog.findFirstOrThrow({ where: { action: "product.import" } });
@@ -190,17 +190,17 @@ describe("Import de produits (CSV)", () => {
     const creatorToken = await bearerFor(app, creator.username, "Utilisateur2026");
 
     expect((await preview(csv(";A;;;;;1000;;;;"), viewerToken)).status).toBe(403);
-    expect((await request(app).get("/api/products/import/template").set("Authorization", viewerToken)).status).toBe(403);
+    expect((await request(app).get("/api/v1/products/import/template").set("Authorization", viewerToken)).status).toBe(403);
 
-    await request(app).post("/api/categories").set("Authorization", admin).send({ name: "Divers" });
+    await request(app).post("/api/v1/categories").set("Authorization", admin).send({ name: "Divers" });
     const res = await preview(csv(";A;Divers;;;;1000;;;;", ";B;Nouvelle;;;;1000;;;;"), creatorToken);
     expect(res.body.validRows).toBe(1);
     expect(res.body.errors[0].message).toContain("pas le droit de créer des catégories");
   });
 
   it("catégories : 2 niveaux au maximum et rangement cohérent", async () => {
-    const boissons = await request(app).post("/api/categories").set("Authorization", admin).send({ name: "Boissons" });
-    await request(app).post("/api/categories").set("Authorization", admin).send({ name: "Jus", parentId: boissons.body.id });
+    const boissons = await request(app).post("/api/v1/categories").set("Authorization", admin).send({ name: "Boissons" });
+    await request(app).post("/api/v1/categories").set("Authorization", admin).send({ name: "Jus", parentId: boissons.body.id });
     const res = await preview(
       csv(
         ";A;Épicerie > Jus;;;;1000;;;;",

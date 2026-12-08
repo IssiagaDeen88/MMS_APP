@@ -2,7 +2,7 @@ import { api } from "@/lib/api-client";
 import { getKv, localDb, searchKey, setKv } from "@/lib/local-db";
 
 /**
- * Copie locale (GET /api/offline/catalog) : rafraîchie à chaque retour du réseau et régulièrement,
+ * Copie locale (GET /api/v1/offline/catalog) : rafraîchie à chaque retour du réseau et régulièrement,
  * elle permet de chercher, scanner et vendre sans connexion. Elle appartient à l'utilisateur connecté :
  * un autre compte sur le même téléphone repart d'une copie vide.
  */

@@ -18,12 +18,12 @@ const csv = (filename: string, body: string) => ({
 });
 const csvBody = express.raw({ type: () => true, limit: PARTNER_IMPORT_MAX_BYTES });
 
-/** GET /api/suppliers : liste (recherche nom / téléphone, état, solde) + totaux. */
+/** GET /api/v1/suppliers : liste (recherche nom / téléphone, état, solde) + totaux. */
 suppliersRouter.get("/", requirePermission("suppliers.view"), async (req, res) => {
   res.json(await service.listSuppliers(getAuth(req), req.query));
 });
 
-/** GET /api/suppliers/export : fichier CSV pour Excel (mêmes filtres que la liste). */
+/** GET /api/v1/suppliers/export : fichier CSV pour Excel (mêmes filtres que la liste). */
 suppliersRouter.get("/export", requirePermission("suppliers.view"), async (req, res) => {
   const file = csv(`fournisseurs-${new Date().toISOString().slice(0, 10)}.csv`, await service.exportSuppliersCsv(getAuth(req), req.query));
   res.set(file.headers).send(file.body);
@@ -41,7 +41,7 @@ suppliersRouter.post("/import", requirePermission("suppliers.create"), csvBody, 
   res.status(201).json(await partnerImport.importPartners(getAuth(req), "supplier", req.body, meta(req)));
 });
 
-/** POST /api/suppliers : création (solde de départ facultatif). */
+/** POST /api/v1/suppliers : création (solde de départ facultatif). */
 suppliersRouter.post("/", requirePermission("suppliers.create"), async (req, res) => {
   res.status(201).json(await service.createSupplier(getAuth(req), req.body, meta(req)));
 });
@@ -50,7 +50,7 @@ suppliersRouter.get("/:id", requirePermission("suppliers.view"), async (req, res
   res.json(await service.getSupplier(getAuth(req), id(req)));
 });
 
-/** GET /api/suppliers/:id/balance-entries : historique du solde. */
+/** GET /api/v1/suppliers/:id/balance-entries : historique du solde. */
 suppliersRouter.get("/:id/balance-entries", requirePermission("suppliers.view"), async (req, res) => {
   res.json(await service.listSupplierBalanceEntries(getAuth(req), id(req), req.query));
 });

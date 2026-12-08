@@ -21,7 +21,7 @@ async function errorFrom(res: Response, fallback: string): Promise<Error> {
 
 export async function uploadBinary<T>(path: string, body: Blob, fallbackError: string, headers: Record<string, string> = {}): Promise<T> {
   const res = await withAuth((token) =>
-    fetch(`/api${path}`, {
+    fetch(`/api/v1${path}`, {
       method: "PUT",
       headers: { "Content-Type": body.type || "application/octet-stream", ...headers, ...(token && { Authorization: `Bearer ${token}` }) },
       body,
@@ -35,7 +35,7 @@ export async function uploadBinary<T>(path: string, body: Blob, fallbackError: s
 /** Télécharge un fichier (ex. export CSV) et le propose à l'enregistrement. */
 export async function downloadFile(path: string, fallbackName: string): Promise<void> {
   const res = await withAuth((token) =>
-    fetch(`/api${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: "include" }),
+    fetch(`/api/v1${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: "include" }),
   );
   if (!res.ok) throw await errorFrom(res, "Téléchargement impossible.");
   const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? fallbackName;
@@ -57,7 +57,7 @@ export async function openFile(path: string): Promise<void> {
   const tab = window.open("", "_blank");
   try {
     const res = await withAuth((token) =>
-      fetch(`/api${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: "include" }),
+      fetch(`/api/v1${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: "include" }),
     );
     if (!res.ok) throw await errorFrom(res, "Ouverture du fichier impossible.");
     const url = URL.createObjectURL(await res.blob());
@@ -76,7 +76,7 @@ export async function openFile(path: string): Promise<void> {
  */
 export async function postFile<T>(path: string, body: Blob, fallbackError: string): Promise<T> {
   const res = await withAuth((token) =>
-    fetch(`/api${path}`, {
+    fetch(`/api/v1${path}`, {
       method: "POST",
       headers: { "Content-Type": body.type || "text/csv", ...(token && { Authorization: `Bearer ${token}` }) },
       body,

@@ -15,10 +15,10 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-describe("GET /api/branches", () => {
+describe("GET /api/v1/branches", () => {
   it("liste les agences pour qui a users.view ou settings.view, refuse les autres", async () => {
     const admin = await bearerFor(app, "admin", ADMIN_PASSWORD);
-    const res = await request(app).get("/api/branches").set("Authorization", admin);
+    const res = await request(app).get("/api/v1/branches").set("Authorization", admin);
     expect(res.status).toBe(200);
     expect(res.body).toEqual([expect.objectContaining({ name: "Siège", isActive: true })]);
 
@@ -26,7 +26,7 @@ describe("GET /api/branches", () => {
     await createUser({ username: "vendeur", password: "Vendeur2026x", permissions: ["sales.view"] });
     const settings = await bearerFor(app, "parametres", "Parametres2026");
     const vendeur = await bearerFor(app, "vendeur", "Vendeur2026x");
-    expect((await request(app).get("/api/branches").set("Authorization", settings)).status).toBe(200);
-    expect((await request(app).get("/api/branches").set("Authorization", vendeur)).status).toBe(403);
+    expect((await request(app).get("/api/v1/branches").set("Authorization", settings)).status).toBe(200);
+    expect((await request(app).get("/api/v1/branches").set("Authorization", vendeur)).status).toBe(403);
   });
 });

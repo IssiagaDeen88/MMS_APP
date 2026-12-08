@@ -77,7 +77,7 @@ async function existingSale(auth: AuthContext, key: string) {
   return { duplicate: true, sale: await getSale(auth, sale.id) };
 }
 
-/** POST /api/offline/sales */
+/** POST /api/v1/offline/sales */
 export async function syncOfflineSale(auth: AuthContext, rawInput: unknown, meta: RequestMeta) {
   const input = offlineSaleSchema.parse(rawInput);
   const key = `offline:${input.clientId}`;
@@ -174,7 +174,7 @@ async function warnStockRefusal(auth: AuthContext, clientId: string, err: HttpEr
   });
 }
 
-/** POST /api/offline/service-orders */
+/** POST /api/v1/offline/service-orders */
 export async function syncOfflineServiceOrder(auth: AuthContext, rawInput: unknown, meta: RequestMeta) {
   const { clientId, occurredAt: when, ...order } = offlineServiceOrderSchema.parse(rawInput);
   const existing = async () => {
@@ -203,7 +203,7 @@ export async function syncOfflineServiceOrder(auth: AuthContext, rawInput: unkno
 // ---------------------------------------------------------------------------
 
 /**
- * GET /api/offline/catalog : tout ce dont le téléphone a besoin pour vendre et créer des prestations sans
+ * GET /api/v1/offline/catalog : tout ce dont le téléphone a besoin pour vendre et créer des prestations sans
  * réseau, en une seule fois et selon les droits de l'utilisateur : articles (prix, codes-barres, stock
  * indicatif), clients, services, employés, modes de paiement, règles de prix et sa caisse ouverte.
  */

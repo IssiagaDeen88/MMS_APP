@@ -28,7 +28,7 @@ const envSchema = z.object({
   LOGIN_MAX_FAILURES: z.coerce.number().int().min(3).max(20).default(5),
   LOGIN_LOCK_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
 
-  /** Documentation Swagger (/api/docs) : ouverte par défaut, sauf en production. */
+  /** Documentation Swagger (/api/v1/docs) : ouverte par défaut, sauf en production. */
   API_DOCS_ENABLED: z.stringbool().optional(),
 
   /** Suivi des erreurs (Sentry) : désactivé sans adresse. */

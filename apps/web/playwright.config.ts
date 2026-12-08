@@ -35,7 +35,7 @@ export default defineConfig({
   webServer: [
     {
       command: "pnpm --filter @micka/api e2e:server",
-      url: `http://localhost:${API_PORT}/api/health`,
+      url: `http://localhost:${API_PORT}/api/v1/health`,
       env: { E2E_API_PORT: String(API_PORT), E2E_WEB_ORIGIN: WEB_URL },
       reuseExistingServer: false,
       timeout: 120_000,

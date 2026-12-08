@@ -18,7 +18,7 @@ const sendCsv = (res: Response, name: string, body: string) =>
     .send(body);
 
 // ---------------------------------------------------------------------------
-// /api/purchase-orders
+// /api/v1/purchase-orders
 // ---------------------------------------------------------------------------
 
 export const purchaseOrdersRouter: ExpressRouter = Router();
@@ -54,7 +54,7 @@ purchaseOrdersRouter.post("/:id/close", requirePermission("purchases.validate"),
 });
 
 // ---------------------------------------------------------------------------
-// /api/goods-receipts (et retours au fournisseur)
+// /api/v1/goods-receipts (et retours au fournisseur)
 // ---------------------------------------------------------------------------
 
 export const goodsReceiptsRouter: ExpressRouter = Router();
@@ -84,7 +84,7 @@ supplierReturnsRouter.get("/", async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// /api/supplier-invoices
+// /api/v1/supplier-invoices
 // ---------------------------------------------------------------------------
 
 export const supplierInvoicesRouter: ExpressRouter = Router();
@@ -107,7 +107,7 @@ supplierInvoicesRouter.post("/:id/cancel", requirePermission("purchases.validate
 });
 
 // ---------------------------------------------------------------------------
-// /api/supplier-payments
+// /api/v1/supplier-payments
 // ---------------------------------------------------------------------------
 
 export const supplierPaymentsRouter: ExpressRouter = Router();
@@ -127,7 +127,7 @@ supplierPaymentsRouter.post("/:id/cancel", requirePermission("purchases.pay"), a
 });
 
 // ---------------------------------------------------------------------------
-// /api/purchases/lookup : recherches des écrans d'achat
+// /api/v1/purchases/lookup : recherches des écrans d'achat
 // ---------------------------------------------------------------------------
 
 export const purchasesLookupRouter: ExpressRouter = Router();

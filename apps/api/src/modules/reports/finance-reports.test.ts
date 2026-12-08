@@ -25,14 +25,14 @@ const report = async (path: string) => {
   return res.body;
 };
 async function sell(quantity: number, method: string) {
-  const cart = (await call(admin).post(`/api/carts/${(await call(admin).get("/api/carts/current")).body.id}/items`).send({ productId, quantity })).body;
+  const cart = (await call(admin).post(`/api/v1/carts/${(await call(admin).get("/api/v1/carts/current")).body.id}/items`).send({ productId, quantity })).body;
   const res = await call(admin)
-    .post(`/api/carts/${cart.id}/checkout`)
+    .post(`/api/v1/carts/${cart.id}/checkout`)
     .send({ expectedTotal: cart.totals.total, payments: [{ paymentMethodId: methods[method], amount: cart.totals.total, ...(method !== "Espèces" && { reference: "REF" }) }] });
   expect(res.status).toBe(201);
 }
 const opening = (method: string, amount: number) =>
-  call(admin).post("/api/finance/adjustments").send({ paymentMethodId: methods[method], type: "opening_balance", direction: "in", amount, reason: "Départ" });
+  call(admin).post("/api/v1/finance/adjustments").send({ paymentMethodId: methods[method], type: "opening_balance", direction: "in", amount, reason: "Départ" });
 
 /**
  * Soldes de départ : Espèces 100 000, Orange Money 200 000. Transfert de 50 000 d'Orange Money vers Espèces (hors caisse).
@@ -48,23 +48,23 @@ beforeEach(async () => {
   const branch = await prisma.branch.findFirstOrThrow();
   registerId = (await prisma.cashRegister.create({ data: { branchId: branch.id, name: "Caisse 1" } })).id;
   methods = Object.fromEntries((await prisma.paymentMethod.findMany({ where: { companyId: user.companyId } })).map((m) => [m.name, m.id]));
-  productId = (await call(admin).post("/api/products").send({ name: "Coca-Cola 33 cl", salePrice: 6000, purchasePrice: 4500, initialStock: { quantity: 50, unitCost: 4500 } })).body.id;
-  const categoryId = (await call(admin).post("/api/finance/expense-categories").send({ name: "Carburant" })).body.id;
+  productId = (await call(admin).post("/api/v1/products").send({ name: "Coca-Cola 33 cl", salePrice: 6000, purchasePrice: 4500, initialStock: { quantity: 50, unitCost: 4500 } })).body.id;
+  const categoryId = (await call(admin).post("/api/v1/finance/expense-categories").send({ name: "Carburant" })).body.id;
 
   await opening("Espèces", 100000);
   await opening("Orange Money", 200000);
-  expect((await call(admin).post("/api/finance/transfers").send({ fromPaymentMethodId: methods["Orange Money"], toPaymentMethodId: methods["Espèces"], amount: 50000, reference: "RET-1" })).status).toBe(201);
+  expect((await call(admin).post("/api/v1/finance/transfers").send({ fromPaymentMethodId: methods["Orange Money"], toPaymentMethodId: methods["Espèces"], amount: 50000, reference: "RET-1" })).status).toBe(201);
 
-  sessionId = (await call(admin).post("/api/cash/sessions").send({ cashRegisterId: registerId })).body.id;
+  sessionId = (await call(admin).post("/api/v1/cash/sessions").send({ cashRegisterId: registerId })).body.id;
   await sell(5, "Espèces");
   await sell(3, "Orange Money");
-  const supplier = (await call(admin).post("/api/suppliers").send({ name: "Grossiste", openingBalance: 30000 })).body;
-  expect((await call(admin).post("/api/supplier-payments").send({ supplierId: supplier.id, amount: 10000, paymentMethodId: methods["Espèces"] })).status).toBe(201);
-  expect((await call(admin).post("/api/finance/expenses").send({ categoryId, paymentMethodId: methods["Espèces"], amount: 5000, description: "Gasoil", expenseDate: TODAY })).status).toBe(201);
+  const supplier = (await call(admin).post("/api/v1/suppliers").send({ name: "Grossiste", openingBalance: 30000 })).body;
+  expect((await call(admin).post("/api/v1/supplier-payments").send({ supplierId: supplier.id, amount: 10000, paymentMethodId: methods["Espèces"] })).status).toBe(201);
+  expect((await call(admin).post("/api/v1/finance/expenses").send({ categoryId, paymentMethodId: methods["Espèces"], amount: 5000, description: "Gasoil", expenseDate: TODAY })).status).toBe(201);
   // Créée par un employé sans droit de validation (celles d'un validateur sont payées aussitôt).
   await createUser({ username: "gerant", permissions: ["finance.expense_create"] });
   const gerant = await bearerFor(app, "gerant", "Utilisateur2026");
-  const pending = await call(gerant).post("/api/finance/expenses").send({ categoryId, paymentMethodId: methods["Virement"], amount: 250000, description: "Loyer", expenseDate: TODAY, reference: "V" });
+  const pending = await call(gerant).post("/api/v1/finance/expenses").send({ categoryId, paymentMethodId: methods["Virement"], amount: 250000, description: "Loyer", expenseDate: TODAY, reference: "V" });
   expect(pending.body.status).toBe("PENDING_APPROVAL");
 });
 
@@ -73,18 +73,18 @@ afterAll(async () => {
 });
 
 async function closeSession() {
-  const current = (await call(admin).get("/api/cash/sessions/current")).body.session;
+  const current = (await call(admin).get("/api/v1/cash/sessions/current")).body.session;
   const counts = current.methods.map((m: { paymentMethodId: string; name: string; expected: number }) => ({
     paymentMethodId: m.paymentMethodId,
     declaredAmount: m.name === "Espèces" ? 14000 : m.expected,
   }));
   expect(current.methods.find((m: { name: string }) => m.name === "Espèces").expected).toBe(15000);
-  expect((await call(admin).post(`/api/cash/sessions/${sessionId}/close`).send({ counts })).status).toBe(200);
+  expect((await call(admin).post(`/api/v1/cash/sessions/${sessionId}/close`).send({ counts })).status).toBe(200);
 }
 
 describe("Rapports des finances", () => {
   it("recettes et dépenses : postes, résultat, dépenses à valider non comptées", async () => {
-    const r = await report("/api/reports/finances-recettes-depenses");
+    const r = await report("/api/v1/reports/finances-recettes-depenses");
     expect(r.rows).toEqual([
       { nature: "Recette", label: "Ventes", count: 2, income: 48000, expense: null },
       { nature: "Recette", label: "Règlements de créances clients", count: 0, income: 0, expense: null },
@@ -106,39 +106,39 @@ describe("Rapports des finances", () => {
 
   it("état par mode : solde au début, reçu, sorti, transferts, solde à la fin (écart de caisse validé compris)", async () => {
     await closeSession();
-    await call(admin).post(`/api/cash/sessions/${sessionId}/validate`).send({ note: "Manque" });
+    await call(admin).post(`/api/v1/cash/sessions/${sessionId}/validate`).send({ note: "Manque" });
 
-    const r = await report("/api/reports/finances-modes");
+    const r = await report("/api/v1/reports/finances-modes");
     const row = (name: string) => r.rows.find((x: { method: string }) => x.method === name);
     expect(row("Espèces")).toEqual({ method: "Espèces", opening: 0, received: 130000, paid: 16000, transferIn: 50000, transferOut: 0, closing: 164000 });
     expect(row("Orange Money")).toEqual({ method: "Orange Money", opening: 0, received: 218000, paid: 0, transferIn: 0, transferOut: 50000, closing: 168000 });
     expect(r.totals).toEqual({ opening: 0, received: 348000, paid: 16000, transferIn: 50000, transferOut: 50000, closing: 332000 });
 
     // Même montant que l'écran Trésorerie.
-    const treasury = (await call(admin).get("/api/finance/treasury")).body;
+    const treasury = (await call(admin).get("/api/v1/finance/treasury")).body;
     expect(treasury.totals.balance).toBe(332000);
 
     // Période qui commence demain : tout est dans le solde au début.
     const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
-    const later = await report(`/api/reports/finances-modes?from=${tomorrow}&to=${tomorrow}`);
+    const later = await report(`/api/v1/reports/finances-modes?from=${tomorrow}&to=${tomorrow}`);
     expect(later.rows.find((x: { method: string }) => x.method === "Espèces")).toMatchObject({ opening: 164000, received: 0, closing: 164000 });
   });
 
   it("clôtures : attendu, constaté, écart par mode ; à valider, validée, comptage à faire", async () => {
     await closeSession();
-    const before = await report("/api/reports/finances-clotures?etat=a_valider");
+    const before = await report("/api/v1/reports/finances-clotures?etat=a_valider");
     expect(before.rows.map((x: { method: string; state: string }) => [x.method, x.state])).toEqual([
       ["Espèces", "À valider"],
       ["Orange Money", "À valider"],
     ]);
-    await call(admin).post(`/api/cash/sessions/${sessionId}/validate`).send({ note: "Manque" });
+    await call(admin).post(`/api/v1/cash/sessions/${sessionId}/validate`).send({ note: "Manque" });
 
     // Session de la veille clôturée automatiquement, jamais comptée.
     await prisma.cashSession.create({
       data: { cashRegisterId: registerId, openedById: adminId, status: "CLOSED", autoClosed: true, openedAt: new Date(Date.now() - 3600_000), closedAt: new Date() },
     });
 
-    const r = await report("/api/reports/finances-clotures");
+    const r = await report("/api/v1/reports/finances-clotures");
     expect(r.rows).toEqual([
       expect.objectContaining({ register: "Caisse 1", openedBy: "Admin Test", closedBy: "Admin Test", method: "Espèces", expected: 15000, declared: 14000, difference: -1000, state: "Validée", validatedBy: "Admin Test" }),
       expect.objectContaining({ method: "Orange Money", expected: 18000, declared: 18000, difference: 0, state: "Validée" }),
@@ -153,13 +153,13 @@ describe("Rapports des finances", () => {
       { label: "Écarts à valider", value: 0, type: "count" },
       { label: "Comptages à faire", value: 1, type: "count" },
     ]);
-    expect((await report("/api/reports/finances-clotures?etat=a_compter")).rows).toHaveLength(1);
-    expect((await report("/api/reports/finances-clotures?etat=avec_ecart")).rows).toHaveLength(2);
-    expect((await report("/api/reports/finances-clotures?etat=validees")).rows).toHaveLength(2);
+    expect((await report("/api/v1/reports/finances-clotures?etat=a_compter")).rows).toHaveLength(1);
+    expect((await report("/api/v1/reports/finances-clotures?etat=avec_ecart")).rows).toHaveLength(2);
+    expect((await report("/api/v1/reports/finances-clotures?etat=validees")).rows).toHaveLength(2);
 
     for (const key of ["finances-recettes-depenses", "finances-modes", "finances-clotures"]) {
-      expect((await call(admin).get(`/api/reports/${key}?format=pdf`)).status).toBe(200);
-      expect((await call(admin).get(`/api/reports/${key}?format=xlsx`)).status).toBe(200);
+      expect((await call(admin).get(`/api/v1/reports/${key}?format=pdf`)).status).toBe(200);
+      expect((await call(admin).get(`/api/v1/reports/${key}?format=xlsx`)).status).toBe(200);
     }
   });
 });

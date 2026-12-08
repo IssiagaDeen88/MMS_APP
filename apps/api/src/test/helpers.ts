@@ -76,7 +76,7 @@ export async function assignRegister(cashRegisterId: string, userId: string) {
 
 /** Connexion (client mobile) et en-tête Authorization prêt à l'emploi. */
 export async function bearerFor(app: Express, login: string, password: string): Promise<string> {
-  const res = await request(app).post("/api/auth/login").send({ login, password, client: "mobile" });
+  const res = await request(app).post("/api/v1/auth/login").send({ login, password, client: "mobile" });
   if (res.status !== 200) throw new Error(`Connexion impossible pour ${login} : ${res.status} ${JSON.stringify(res.body)}`);
   return `Bearer ${res.body.accessToken as string}`;
 }

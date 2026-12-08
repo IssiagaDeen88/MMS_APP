@@ -28,7 +28,7 @@ const SELLER = ["sales.view", "sales.create", "cash.open_close", "cash.collect",
 function offlineSale(token: string, overrides: Record<string, unknown> = {}, quantity = 2, unitPrice = 6000) {
   const total = quantity * unitPrice;
   return call(token)
-    .post("/api/offline/sales")
+    .post("/api/v1/offline/sales")
     .send({
       clientId: randomUUID(),
       occurredAt: ago(HOUR),
@@ -47,10 +47,10 @@ beforeEach(async () => {
   const branch = await prisma.branch.findFirstOrThrow();
   registerId = (await prisma.cashRegister.create({ data: { branchId: branch.id, name: "Caisse 1" } })).id;
   cash = (await prisma.paymentMethod.findFirstOrThrow({ where: { companyId: user.companyId, name: "Espèces" } })).id;
-  coca = (await call(admin).post("/api/products").send({ name: "Coca-Cola 33 cl", salePrice: 6000, purchasePrice: 4500, initialStock: { quantity: 10, unitCost: 4500 } })).body.id;
+  coca = (await call(admin).post("/api/v1/products").send({ name: "Coca-Cola 33 cl", salePrice: 6000, purchasePrice: 4500, initialStock: { quantity: 10, unitCost: 4500 } })).body.id;
   sellerId = (await createUser({ username: "vendeur", permissions: [...SELLER] })).id;
   seller = await bearerFor(app, "vendeur", "Utilisateur2026");
-  expect((await call(seller).post("/api/cash/sessions").send({ cashRegisterId: registerId })).status).toBe(201);
+  expect((await call(seller).post("/api/v1/cash/sessions").send({ cashRegisterId: registerId })).status).toBe(201);
 });
 
 afterAll(async () => {
@@ -86,7 +86,7 @@ describe("Ventes hors ligne", () => {
 
   it("prix affiché : accepté s'il était en vigueur au moment de la vente, refusé sinon (sauf droit de modifier les prix)", async () => {
     // Le prix passe de 6 000 à 7 000 après la vente faite hors ligne.
-    expect((await call(admin).patch(`/api/products/${coca}`).send({ salePrice: 7000 })).status).toBe(200);
+    expect((await call(admin).patch(`/api/v1/products/${coca}`).send({ salePrice: 7000 })).status).toBe(200);
     expect((await offlineSale(seller, {}, 1, 6000)).status).toBe(201);
     expect((await prisma.saleItem.findFirstOrThrow()).unitPrice).toBe(6000n);
 
@@ -103,7 +103,7 @@ describe("Ventes hors ligne", () => {
     const register2 = await prisma.cashRegister.create({ data: { branchId: (await prisma.branch.findFirstOrThrow()).id, name: "Caisse 2" } });
     await createUser({ username: "chef", permissions: [...SELLER, "sales.price_override"] });
     const chef = await bearerFor(app, "chef", "Utilisateur2026");
-    expect((await call(chef).post("/api/cash/sessions").send({ cashRegisterId: register2.id })).status).toBe(201);
+    expect((await call(chef).post("/api/v1/cash/sessions").send({ cashRegisterId: register2.id })).status).toBe(201);
     expect((await offlineSale(chef, {}, 1, 5000)).status).toBe(201);
   });
 
@@ -136,7 +136,7 @@ describe("Ventes hors ligne", () => {
     expect(waiting.status).toBe(409);
     expect(waiting.body.error.code).toBe("NO_CASH_SESSION");
 
-    expect((await call(seller).post("/api/cash/sessions").send({ cashRegisterId: registerId })).status).toBe(201);
+    expect((await call(seller).post("/api/v1/cash/sessions").send({ cashRegisterId: registerId })).status).toBe(201);
     expect((await offlineSale(seller, { cashSessionId: old.id })).status).toBe(201);
     const sale = await prisma.sale.findFirstOrThrow();
     expect(sale.cashSessionId).not.toBe(old.id);
@@ -160,15 +160,15 @@ describe("Ventes hors ligne", () => {
 
 describe("Prestations hors ligne", () => {
   it("créée à son heure réelle ; renvoyée deux fois, une seule prestation", async () => {
-    const service = (await call(admin).post("/api/services").send({ name: "Saisie de document", price: 20000 })).body;
+    const service = (await call(admin).post("/api/v1/services").send({ name: "Saisie de document", price: 20000 })).body;
     const occurredAt = ago(26 * HOUR);
     const yesterday = occurredAt.slice(0, 10);
     const body = { clientId: randomUUID(), occurredAt, serviceId: service.id, description: "CV", dueAt: yesterday };
 
-    const first = await call(seller).post("/api/offline/service-orders").send(body);
+    const first = await call(seller).post("/api/v1/offline/service-orders").send(body);
     expect(first.status).toBe(201);
     expect(first.body.order).toMatchObject({ total: 20000 });
-    const again = await call(seller).post("/api/offline/service-orders").send(body);
+    const again = await call(seller).post("/api/v1/offline/service-orders").send(body);
     expect(again.status).toBe(200);
     expect(again.body.order.number).toBe(first.body.order.number);
 
@@ -179,18 +179,18 @@ describe("Prestations hors ligne", () => {
     // Un autre utilisateur ne peut pas récupérer l'opération d'un collègue.
     await createUser({ username: "autre", permissions: [...SELLER] });
     const other = await bearerFor(app, "autre", "Utilisateur2026");
-    expect((await call(other).post("/api/offline/service-orders").send(body)).status).toBe(409);
+    expect((await call(other).post("/api/v1/offline/service-orders").send(body)).status).toBe(409);
   });
 });
 
 describe("Copie locale", () => {
   it("contient ce que l'utilisateur peut utiliser hors ligne, selon ses droits", async () => {
-    await call(admin).post("/api/customers").send({ name: "Mariama" });
-    await call(admin).post("/api/services").send({ name: "Saisie de document", price: 20000 });
-    const archived = (await call(admin).post("/api/products").send({ name: "Ancien article", salePrice: 1000 })).body.id;
+    await call(admin).post("/api/v1/customers").send({ name: "Mariama" });
+    await call(admin).post("/api/v1/services").send({ name: "Saisie de document", price: 20000 });
+    const archived = (await call(admin).post("/api/v1/products").send({ name: "Ancien article", salePrice: 1000 })).body.id;
     await prisma.product.update({ where: { id: archived }, data: { archivedAt: new Date() } });
 
-    const c = (await call(seller).get("/api/offline/catalog")).body;
+    const c = (await call(seller).get("/api/v1/offline/catalog")).body;
     expect(c.products).toEqual([expect.objectContaining({ id: coca, salePrice: 6000, stock: 10, trackStock: true })]);
     expect(c.services).toEqual([expect.objectContaining({ name: "Saisie de document", price: 20000 })]);
     expect(c.customers).toEqual([]); // pas le droit de consulter les clients
@@ -199,9 +199,9 @@ describe("Copie locale", () => {
     expect(c.pricing).toMatchObject({ canOverrideDiscount: false, canOverridePrice: false });
     expect(c.cashSession).toMatchObject({ id: (await prisma.cashSession.findFirstOrThrow({ where: { openedById: sellerId } })).id });
 
-    const full = (await call(admin).get("/api/offline/catalog")).body;
+    const full = (await call(admin).get("/api/v1/offline/catalog")).body;
     expect(full.customers).toEqual([expect.objectContaining({ name: "Mariama" })]);
     expect(full.assignees.length).toBeGreaterThan(0);
-    expect((await request(app).get("/api/offline/catalog")).status).toBe(401);
+    expect((await request(app).get("/api/v1/offline/catalog")).status).toBe(401);
   });
 });

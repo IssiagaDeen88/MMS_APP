@@ -18,11 +18,11 @@ describe("Documentation de l'API", () => {
 
   it("lit les droits sur les routes", () => {
     const access = (key: string) => routes.find((r) => routeKey(r) === key)!.access;
-    expect(access("POST /api/auth/login").authenticated).toBeFalsy();
-    expect(access("GET /api/dashboard/mine")).toMatchObject({ authenticated: true });
-    expect(access("POST /api/carts/{id}/checkout").allOf).toEqual(["sales.create", "cash.collect"]);
-    expect(access("GET /api/quotes").anyOf).toEqual(["sales.view", "sales.create"]);
-    expect(access("POST /api/cash/sessions/{id}/validate").systemAdmin).toBe(true);
+    expect(access("POST /api/v1/auth/login").authenticated).toBeFalsy();
+    expect(access("GET /api/v1/dashboard/mine")).toMatchObject({ authenticated: true });
+    expect(access("POST /api/v1/carts/{id}/checkout").allOf).toEqual(["sales.create", "cash.collect"]);
+    expect(access("GET /api/v1/quotes").anyOf).toEqual(["sales.view", "sales.create"]);
+    expect(access("POST /api/v1/cash/sessions/{id}/validate").systemAdmin).toBe(true);
   });
 
   it("construit un document OpenAPI complet", () => {
@@ -37,7 +37,7 @@ describe("Documentation de l'API", () => {
       expect(op.summary).not.toBe("");
       expect(op.description).toContain("**Accès**");
     }
-    const login = doc.paths["/api/auth/login"]!.post as (typeof operations)[number];
+    const login = doc.paths["/api/v1/auth/login"]!.post as (typeof operations)[number];
     expect(login.requestBody!.content["application/json"]!.schema).toMatchObject({
       type: "object",
       properties: { login: { type: "string" }, password: { type: "string" } },
@@ -46,9 +46,9 @@ describe("Documentation de l'API", () => {
 
   it("sert la page et le document", async () => {
     const app = createApp();
-    const json = await request(app).get("/api/docs/openapi.json").expect(200);
+    const json = await request(app).get("/api/v1/docs/openapi.json").expect(200);
     expect(json.body.openapi).toBe("3.1.0");
-    const page = await request(app).get("/api/docs/").expect(200);
+    const page = await request(app).get("/api/v1/docs/").expect(200);
     expect(page.text).toContain("swagger-ui");
   });
 });
