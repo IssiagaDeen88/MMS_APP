@@ -2,6 +2,7 @@ import type { ModuleKey, PermissionCode } from "@micka/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api } from "@/lib/api-client";
+import { setErrorUser } from "@/lib/sentry";
 import type { LoginResponse, LogoutReason, Me } from "./types";
 import { isInactivityExpired, touchActivity } from "./use-inactivity-logout";
 
@@ -24,6 +25,12 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [state, setState] = useState<AuthState>({ status: "loading" });
+
+  // Suivi des erreurs : identifiants de l'utilisateur connecté (rien d'autre).
+  const me = state.status === "authenticated" ? state.me : null;
+  useEffect(() => {
+    setErrorUser(me && { userId: me.user.id, companyId: me.company.id });
+  }, [me]);
 
   const fetchMe = useCallback(() => api.request<Me>("/auth/me"), []);
 

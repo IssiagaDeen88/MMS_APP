@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { clearLocalCopy } from "@/features/offline/local-copy";
 import { api, ApiError, sessionStore, type TokenResponse } from "@/lib/api-client";
 import { getKv, setKv } from "@/lib/local-db";
+import { setErrorUser } from "@/lib/sentry";
 
 /** Utilisateur connecté (même réponse que /api/auth/me pour le Web). */
 export interface Me {
@@ -123,6 +124,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setMe(profile);
     setStartedOffline(false);
   }, []);
+
+  // Suivi des erreurs : identifiants de l'utilisateur connecté (rien d'autre).
+  useEffect(() => {
+    setErrorUser(me && { userId: me.user.id, companyId: me.company.id });
+  }, [me]);
 
   const value = useMemo<AuthValue>(
     () => ({

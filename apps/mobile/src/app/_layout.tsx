@@ -10,9 +10,13 @@ import { Button, styles } from "@/components/ui";
 import { AuthProvider, useAuth } from "@/features/auth/auth-context";
 import { OfflineProvider } from "@/features/offline/offline-context";
 import { ApiError } from "@/lib/api-client";
+import { initSentry, wrapRoot } from "@/lib/sentry";
 import { colors, space } from "@/lib/theme";
 
 /** Racine : session, requêtes, et routes protégées (connexion / changement de mot de passe / application). */
+
+// Avant tout le reste : les erreurs du démarrage sont aussi suivies.
+initSentry();
 
 function makeQueryClient() {
   return new QueryClient({
@@ -94,7 +98,7 @@ function RootNavigator() {
   );
 }
 
-export default function RootLayout() {
+function RootLayout() {
   const [queryClient] = useState(makeQueryClient);
   useRefetchOnForeground();
   return (
@@ -110,3 +114,5 @@ export default function RootLayout() {
     </SafeAreaProvider>
   );
 }
+
+export default wrapRoot(RootLayout);

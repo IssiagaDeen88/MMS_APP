@@ -12,6 +12,7 @@ Ce document regroupe la fiche du Play Store, les réponses au formulaire « Séc
 | Projet **Firebase** et fichier `google-services.json` | Entreprise | Notifications push Android. Le fichier n'est jamais mis dans le dépôt. |
 | **Adresse HTTPS de l'API** de recette et de production | Après le déploiement | Sans elle, la compilation est refusée (contrôle dans `app.config.ts`). |
 | **Politique de confidentialité** en ligne | Site Web | Page publique `https://<site>/confidentialite`. **Compléter le contact** (e-mail et téléphone) dans `apps/web/src/pages/privacy-page.tsx`. |
+| Compte **Sentry** (suivi des erreurs) | Entreprise | Gratuit pour commencer. Un projet pour l'API, un pour le site, un pour l'application ; chacun donne une adresse « DSN ». |
 | Compte de démonstration pour Google | Entreprise | Google teste l'application : il faut lui donner un identifiant et un mot de passe (rôle limité, données de démonstration). |
 
 ## 2. Réglages déjà faits dans le code
@@ -41,13 +42,20 @@ Commandes à lancer dans `apps/mobile`, Expo arrêté.
    ```
 3. **Fichier Firebase**, en variable de type fichier, pour les environnements preview et production :
    `pnpm dlx eas-cli@latest env:create --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json --environment preview --environment production --visibility secret`.
-4. **APK de recette** pour les testeurs : `pnpm dlx eas-cli@latest build --profile preview --platform android`.
+4. **Suivi des erreurs** (Sentry), facultatif mais conseillé, pour chaque environnement :
+   ```
+   pnpm dlx eas-cli@latest env:create --name EXPO_PUBLIC_SENTRY_DSN --value <dsn-du-projet-mobile> --environment preview --environment production --visibility plaintext
+   pnpm dlx eas-cli@latest env:create --name EXPO_PUBLIC_SENTRY_ENVIRONMENT --value recette --environment preview --visibility plaintext
+   pnpm dlx eas-cli@latest env:create --name EXPO_PUBLIC_SENTRY_ENVIRONMENT --value production --environment production --visibility plaintext
+   ```
+   Sans ces variables, l'application n'envoie rien. L'envoi des « source maps » (pour lire les erreurs avec les vrais noms de fichiers et de lignes) sera réglé avec le compte Sentry de l'entreprise.
+5. **APK de recette** pour les testeurs : `pnpm dlx eas-cli@latest build --profile preview --platform android`.
    EAS donne un lien et un QR code pour installer l'application.
-5. **Version Play Store** : `pnpm dlx eas-cli@latest build --profile production --platform android`.
+6. **Version Play Store** : `pnpm dlx eas-cli@latest build --profile production --platform android`.
    EAS crée et garde la clé de signature de l'application. Ne jamais la perdre : elle sert à toutes les mises à jour.
-6. **Premier envoi** : le tout premier fichier AAB se dépose à la main dans la Play Console (Test interne > Créer une version).
+7. **Premier envoi** : le tout premier fichier AAB se dépose à la main dans la Play Console (Test interne > Créer une version).
    Les suivants pourront partir avec `eas submit`, une fois la clé du compte de service Google enregistrée sur Expo.
-7. **Test interne** (jusqu'à 100 testeurs), puis **production** après validation par Google (quelques heures à quelques jours).
+8. **Test interne** (jusqu'à 100 testeurs), puis **production** après validation par Google (quelques heures à quelques jours).
 
 ## 4. Fiche du Play Store
 
@@ -81,12 +89,13 @@ Commandes à lancer dans `apps/mobile`, Expo arrêté.
 
 | Question | Réponse |
 |---|---|
-| L'application collecte-t-elle ou partage-t-elle des données ? | **Oui, collecte** ; **aucun partage** avec des tiers. |
+| L'application collecte-t-elle ou partage-t-elle des données ? | **Oui, collecte** ; **aucun partage** avec des tiers (Sentry traite les rapports d'erreurs pour le compte de l'entreprise : prestataire, pas un partage au sens de Google). |
 | Données chiffrées en transit ? | **Oui** (HTTPS). |
 | L'utilisateur peut-il demander la suppression ? | **Oui**, auprès de l'entreprise (contact de la politique de confidentialité). |
 | Informations personnelles | Nom, adresse e-mail, téléphone (comptes des employés et fiches clients) : **collectés**, fonctionnement de l'application, non facultatifs pour les employés. |
 | Informations financières | Historique des achats (ventes, règlements) : **collecté**, fonctionnement de l'application. Pas de carte bancaire. |
 | Photos et vidéos | **Non** : la caméra lit les codes-barres sans rien enregistrer. |
+| Infos et performances de l'application | **Journaux de plantage** et **diagnostics** : **collectés** si Sentry est activé, pour l'analyse des erreurs ; sans nom, e-mail, téléphone ni adresse IP (identifiant interne de l'utilisateur seulement). |
 | Identifiants de l'appareil | Jeton de notifications : **collecté**, fonctionnement de l'application. |
 | Position, contacts, micro, fichiers | **Non**. |
 | Publicité, mesure d'audience | **Non**. |

@@ -5,8 +5,12 @@ import { RouterProvider } from "react-router";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/features/auth/auth-context";
 import { ApiError } from "@/lib/api-client";
+import { initSentry } from "@/lib/sentry";
 import { router } from "./router";
 import "./index.css";
+
+// Avant tout le reste : les erreurs du démarrage sont aussi suivies.
+initSentry();
 
 const queryClient = new QueryClient({
   defaultOptions: {

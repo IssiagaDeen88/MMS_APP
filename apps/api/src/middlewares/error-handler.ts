@@ -1,11 +1,12 @@
 import type { ErrorRequestHandler } from "express";
 import { ZodError } from "zod";
 import { HttpError } from "../lib/http-error.js";
+import { reportError } from "../lib/sentry.js";
 
 /**
  * Format unique des erreurs renvoyées par l'API :
  *   { "error": { "code": "...", "message": "...", "details"?: ... } }
- * Les détails techniques ne sont jamais envoyés au client : ils vont dans le journal.
+ * Les détails techniques ne sont jamais envoyés au client : ils vont dans le journal (et à Sentry s'il est activé).
  */
 export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   if (err instanceof HttpError) {
@@ -39,6 +40,12 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   }
 
   req.log.error({ err }, "Erreur non gérée");
+  reportError(err, {
+    source: "requête",
+    route: `${req.method} ${req.baseUrl}${req.route?.path ?? req.path}`,
+    userId: req.auth?.userId,
+    companyId: req.auth?.companyId,
+  });
   res.status(500).json({
     error: { code: "INTERNAL_ERROR", message: "Une erreur interne est survenue. Veuillez réessayer." },
   });

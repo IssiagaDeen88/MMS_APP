@@ -1,6 +1,7 @@
 import { env } from "../config/env.js";
 import { logger } from "./logger.js";
 import { prisma } from "./prisma.js";
+import { reportError } from "./sentry.js";
 
 /**
  * Notifications push (application mobile), par le service d'Expo (qui passe par FCM pour Android).
@@ -153,6 +154,7 @@ async function tick() {
     } while (again);
   } catch (err) {
     logger.error({ err }, "Notifications push : échec de l'envoi");
+    reportError(err, { source: "notifications push" });
   } finally {
     running = false;
   }

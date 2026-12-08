@@ -3,6 +3,7 @@ import { writeAudit } from "../../lib/audit.js";
 import { logger } from "../../lib/logger.js";
 import { notify } from "../../lib/notifications.js";
 import { prisma } from "../../lib/prisma.js";
+import { reportError } from "../../lib/sentry.js";
 import { fromWallTime, wallTime } from "../../lib/timezone.js";
 import { TX_OPTIONS } from "../../lib/transaction.js";
 import { sessionTotals } from "./cash-sessions.service.js";
@@ -71,6 +72,7 @@ export async function autoCloseExpiredSessions(now = new Date(), filter: { compa
       if (await closeOne(s.id, companyId, cutoff)) closed++;
     } catch (err) {
       logger.error({ err, sessionId: s.id }, "Clôture automatique de caisse impossible");
+      reportError(err, { source: "clôture automatique", companyId, sessionId: s.id });
     }
   }
   return closed;
@@ -130,6 +132,7 @@ export function startCashAutoCloseJob(): () => void {
       if (n > 0) logger.info(`Clôture automatique : ${n} session(s) de caisse clôturée(s).`);
     } catch (err) {
       logger.error({ err }, "Clôture automatique des caisses : échec du passage");
+      reportError(err, { source: "clôture automatique" });
     } finally {
       running = false;
     }

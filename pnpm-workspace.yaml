@@ -7,6 +7,8 @@ allowBuilds:
   prisma: true
   # Mouchard d'usage livré avec swagger-ui : jamais exécuté.
   '@scarf/scarf': false
+  # Outil d'envoi des « source maps » Sentry : inutile tant que l'envoi n'est pas configuré.
+  '@sentry/cli': false
 minimumReleaseAgeExclude:
   - "@expo/cli@58.1.23"
   - "@expo/metro-config@58.0.25"

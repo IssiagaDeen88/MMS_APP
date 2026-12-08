@@ -69,6 +69,12 @@ export function PrivacyPage() {
               envoi. La copie est effacée à la déconnexion de l'utilisateur ; les opérations pas encore envoyées sont gardées jusqu'à leur envoi.
             </li>
             <li>Chaque employé n'accède qu'aux données que ses droits autorisent ; les actions sensibles sont enregistrées dans le journal d'audit.</li>
+            <li>
+              <strong>Rapports d'erreurs</strong> : quand le site, l'application ou le serveur rencontre une erreur inattendue, un rapport technique est envoyé au service de suivi
+              des erreurs Sentry, pour la corriger. Il contient la description de l'erreur, l'écran ou l'adresse concernés, le modèle et le système du téléphone ou du navigateur,
+              la version de l'application et un identifiant interne de l'utilisateur. Il ne contient ni nom, ni e-mail, ni téléphone, ni adresse IP, ni contenu des formulaires,
+              ni capture d'écran.
+            </li>
           </ul>
         </Section>
 
@@ -80,7 +86,10 @@ export function PrivacyPage() {
         </Section>
 
         <Section title="Partage">
-          <p>Les données ne sont communiquées à aucun tiers, sauf obligation légale. Les données saisies restent la propriété de l'entreprise Micka Multi-Services.</p>
+          <p>
+            Les données ne sont communiquées à aucun tiers, sauf obligation légale. Seuls les rapports d'erreurs décrits plus haut sont confiés à Sentry, qui les traite pour le compte
+            de l'entreprise. Les données saisies restent la propriété de l'entreprise Micka Multi-Services.
+          </p>
         </Section>
 
         <Section title="Vos droits">

@@ -1,3 +1,5 @@
+// En premier : Sentry doit être prêt avant le reste de l'API.
+import { flushErrors, reportError } from "./lib/sentry.js";
 import { createApp } from "./app.js";
 import { env } from "./config/env.js";
 import { logger } from "./lib/logger.js";
@@ -20,7 +22,10 @@ const stopPush = startPushJob();
 const purge = () =>
   purgeOldNotifications()
     .then((n) => n > 0 && logger.info(`Notifications : ${n} ancienne(s) notification(s) lue(s) supprimée(s).`))
-    .catch((err) => logger.error({ err }, "Nettoyage des notifications impossible"));
+    .catch((err) => {
+      logger.error({ err }, "Nettoyage des notifications impossible");
+      reportError(err, { source: "nettoyage des notifications" });
+    });
 void purge();
 const purgeTimer = setInterval(() => void purge(), 24 * 3600_000);
 purgeTimer.unref();
@@ -43,6 +48,7 @@ function shutdown(signal: string) {
 
   server.close(async () => {
     await prisma.$disconnect();
+    await flushErrors();
     logger.info("API arrêtée.");
     process.exit(0);
   });
@@ -53,5 +59,6 @@ process.on("SIGTERM", () => shutdown("SIGTERM"));
 
 process.on("unhandledRejection", (reason) => {
   logger.fatal({ err: reason }, "Promesse rejetée non gérée");
+  reportError(reason, { source: "promesse non gérée" });
   shutdown("unhandledRejection");
 });

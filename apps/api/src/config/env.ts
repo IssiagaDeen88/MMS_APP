@@ -30,6 +30,11 @@ const envSchema = z.object({
 
   /** Documentation Swagger (/api/docs) : ouverte par défaut, sauf en production. */
   API_DOCS_ENABLED: z.stringbool().optional(),
+
+  /** Suivi des erreurs (Sentry) : désactivé sans adresse. */
+  SENTRY_DSN: z.url().optional(),
+  /** Nom de l'environnement dans Sentry (ex. recette, production) ; NODE_ENV par défaut. */
+  SENTRY_ENVIRONMENT: z.string().trim().min(1).optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

@@ -4,6 +4,7 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@micka/shared": "workspace:*",
+    "@sentry/react-native": "~8.28.1",
     "@tanstack/react-query": "^5.108.4",
     "expo": "~58.1.1",
     "expo-camera": "~58.0.14",
