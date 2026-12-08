@@ -33,6 +33,12 @@
       "expo-status-bar",
       "expo-secure-store",
       [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Micka utilise Face ID pour déverrouiller l'application après une période d'inactivité."
+        }
+      ],
+      [
         "expo-camera",
         {
           "cameraPermission": "Micka utilise la caméra pour scanner les codes-barres des produits.",

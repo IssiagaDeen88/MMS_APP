@@ -18,7 +18,7 @@ Ce document regroupe la fiche du Play Store, les réponses au formulaire « Séc
 ## 2. Réglages déjà faits dans le code
 
 - `app.json` : nom, icônes, version 1.0.0, paquet Android, caméra (scan) sans micro.
-- **Autorisations retirées** : micro (`RECORD_AUDIO`), superposition d'écran, accès aux fichiers du téléphone. Restent : Internet, caméra, notifications.
+- **Autorisations retirées** : micro (`RECORD_AUDIO`), superposition d'écran, accès aux fichiers du téléphone. Restent : Internet, caméra, notifications, biométrie (`USE_BIOMETRIC`, `USE_FINGERPRINT` : déverrouillage après 30 minutes d'inactivité, vérification faite par le téléphone).
 - `eas.json` :
   - `development` : application de développement (APK) ;
   - `preview` : **APK de recette** à installer directement sur les téléphones des testeurs ;

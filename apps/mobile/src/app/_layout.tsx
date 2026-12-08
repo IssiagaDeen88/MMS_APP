@@ -7,6 +7,7 @@ import { ActivityIndicator, AppState, Image, View } from "react-native";
 import { Text } from "@/components/text";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Button, styles } from "@/components/ui";
+import { AppLockGate } from "@/features/auth/app-lock";
 import { AuthProvider, useAuth } from "@/features/auth/auth-context";
 import { OfflineProvider } from "@/features/offline/offline-context";
 import { ApiError } from "@/lib/api-client";
@@ -107,7 +108,9 @@ function RootLayout() {
         <AuthProvider>
           <OfflineProvider>
             <StatusBar style="dark" />
-            <RootNavigator />
+            <AppLockGate>
+              <RootNavigator />
+            </AppLockGate>
           </OfflineProvider>
         </AuthProvider>
       </QueryClientProvider>

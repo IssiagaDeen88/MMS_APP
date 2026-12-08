@@ -55,6 +55,11 @@ export function PrivacyPage() {
               <strong>Notifications</strong> : alertes de stock, dépenses à valider, prestations attribuées. Elles peuvent être désactivées dans les réglages du téléphone.
             </li>
             <li>
+              <strong>Empreinte digitale / reconnaissance faciale</strong> : uniquement pour déverrouiller l'application après 30 minutes
+              d'inactivité. La vérification est faite par le téléphone lui-même : aucune empreinte ni image du visage n'est lue, enregistrée
+              ou envoyée par l'application.
+            </li>
+            <li>
               <strong>Internet</strong> : échanges avec le serveur de l'entreprise.
             </li>
           </ul>
