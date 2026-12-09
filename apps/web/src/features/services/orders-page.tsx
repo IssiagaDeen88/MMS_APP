@@ -92,12 +92,12 @@ export function ServiceOrdersPage() {
         {chip("En retard", s?.late, "vue", "late", true)}
       </div>
 
-      <div className="flex flex-col gap-3 lg:flex-row">
+      <div className="flex flex-col gap-3 2xl:flex-row">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input type="search" className="pl-9" placeholder="N°, client, service ou description…" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:flex">
+        <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:*:min-w-40 sm:*:flex-1">
           <NativeSelect value={get("statut")} onChange={(e) => setFilter("statut", e.target.value)} aria-label="Statut">
             <option value="">Tous les statuts</option>
             {(Object.keys(SERVICE_ORDER_STATUS_LABELS) as ServiceOrderStatus[]).map((st) => (
