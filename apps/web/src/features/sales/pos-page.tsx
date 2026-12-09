@@ -569,7 +569,8 @@ function LineRow({ cart, line }: { cart: Cart; line: CartLine }) {
   }
 
   return (
-    <div className={cn("px-4 py-3", line.insufficientStock && "bg-destructive/5")}>
+    // Ligne ajoutée au panier : apparition en fondu (les lignes existantes ne bougent pas, elles gardent leur clé).
+    <div className={cn("px-4 py-3 animate-in fade-in-0 slide-in-from-top-1 duration-200", line.insufficientStock && "bg-destructive/5")}>
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-1.5 truncate text-sm font-medium">

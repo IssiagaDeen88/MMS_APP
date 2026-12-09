@@ -5,6 +5,7 @@ import { useAuth } from "@/features/auth/auth-context";
 import { useUnreadCount } from "@/features/notifications/api";
 import { usePushNotifications } from "@/features/notifications/push";
 import { OfflineBanner } from "@/features/offline/offline-banner";
+import { useReduceMotion } from "@/lib/motion";
 import { colors } from "@/lib/theme";
 
 /**
@@ -24,6 +25,7 @@ export default function AppTabs() {
   const { hasPermission } = useAuth();
   usePushNotifications();
   const unread = useUnreadCount().data?.unread ?? 0;
+  const reduceMotion = useReduceMotion();
   return (
     <Tabs
       tabBar={(props) => (
@@ -34,6 +36,8 @@ export default function AppTabs() {
       )}
       screenOptions={{
         headerShown: false,
+        // Changement d'onglet : fondu enchaîné (aucune animation si le téléphone les réduit).
+        animation: reduceMotion ? "none" : "fade",
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.mutedForeground,
         tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.border },

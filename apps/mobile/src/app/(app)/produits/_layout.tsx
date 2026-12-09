@@ -1,10 +1,10 @@
 import { Stack } from "expo-router";
-import { colors } from "@/lib/theme";
+import { useStackOptions } from "@/lib/motion";
 
 /** Liste (sans en-tête) puis fiche avec bouton retour. */
 export default function SectionStack() {
   return (
-    <Stack screenOptions={{ headerTintColor: colors.primary, headerTitleStyle: { color: colors.foreground }, contentStyle: { backgroundColor: colors.background }, headerBackTitle: "Retour" }}>
+    <Stack screenOptions={useStackOptions()}>
       <Stack.Screen name="index" options={{ headerShown: false }} />
     </Stack>
   );

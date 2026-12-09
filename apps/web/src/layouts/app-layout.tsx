@@ -192,7 +192,10 @@ export function AppLayout() {
         </header>
 
         <main key={location.pathname} className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-          <Outlet />
+          {/* Changement de page : le contenu apparaît en fondu en remontant légèrement. */}
+          <div className="animate-in fade-in-0 slide-in-from-bottom-2 duration-200 ease-out">
+            <Outlet />
+          </div>
         </main>
       </div>
 

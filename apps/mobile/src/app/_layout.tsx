@@ -11,6 +11,7 @@ import { AppLockGate } from "@/features/auth/app-lock";
 import { AuthProvider, useAuth } from "@/features/auth/auth-context";
 import { OfflineProvider } from "@/features/offline/offline-context";
 import { ApiError } from "@/lib/api-client";
+import { useReduceMotion } from "@/lib/motion";
 import { initSentry, wrapRoot } from "@/lib/sentry";
 import { colors, space } from "@/lib/theme";
 
@@ -77,14 +78,16 @@ function Offline() {
 
 function RootNavigator() {
   const { status, me } = useAuth();
+  const reduceMotion = useReduceMotion();
   if (status === "loading") return <Splash />;
   if (status === "offline") return <Offline />;
   const signedIn = status === "signedIn" && !!me;
   const mustChange = signedIn && me.user.mustChangePassword;
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+    // Connexion ↔ application : fondu ; écrans ouverts par-dessus (notifications, dépenses…) : glissement.
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background }, animation: reduceMotion ? "none" : "slide_from_right" }}>
       <Stack.Protected guard={signedIn && !mustChange}>
-        <Stack.Screen name="(app)" />
+        <Stack.Screen name="(app)" options={{ animation: reduceMotion ? "none" : "fade" }} />
         <Stack.Screen name="notifications" options={{ headerShown: true, title: "Notifications", headerTintColor: colors.primary, headerBackTitle: "Retour" }} />
         <Stack.Screen name="depenses" />
         <Stack.Screen name="operations" options={{ headerShown: true, title: "Opérations hors ligne", headerTintColor: colors.primary, headerBackTitle: "Retour" }} />
@@ -93,7 +96,7 @@ function RootNavigator() {
         <Stack.Screen name="changer-mot-de-passe" />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
-        <Stack.Screen name="connexion" />
+        <Stack.Screen name="connexion" options={{ animation: reduceMotion ? "none" : "fade" }} />
       </Stack.Protected>
     </Stack>
   );

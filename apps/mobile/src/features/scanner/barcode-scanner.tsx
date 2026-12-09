@@ -5,6 +5,7 @@ import { Modal, Pressable, View } from "react-native";
 import { Text } from "@/components/text";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button, styles } from "@/components/ui";
+import { useReduceMotion } from "@/lib/motion";
 import { colors, radius, space } from "@/lib/theme";
 
 /**
@@ -13,10 +14,11 @@ import { colors, radius, space } from "@/lib/theme";
  */
 export function BarcodeScanner({ visible, onClose, onScanned }: { visible: boolean; onClose: () => void; onScanned: (code: string) => void }) {
   const [permission, requestPermission] = useCameraPermissions();
+  const reduceMotion = useReduceMotion();
   const done = useRef(false);
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose} onShow={() => {
+    <Modal visible={visible} animationType={reduceMotion ? "none" : "slide"} onRequestClose={onClose} onShow={() => {
         done.current = false;
       }}>
       <SafeAreaView style={{ flex: 1, backgroundColor: "#000" }}>
