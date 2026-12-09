@@ -34,6 +34,7 @@
   },
   "scripts": {
     "start": "expo start",
+    "start:telephone": "node scripts/start-telephone.mjs",
     "android": "expo start --android",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "test": "vitest run"

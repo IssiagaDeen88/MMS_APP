@@ -54,10 +54,15 @@ docs/         Cahier des charges et décisions techniques
 ### Application mobile (essais sur téléphone)
 
 1. Installer **Expo Go** sur le téléphone Android (Play Store). Le téléphone et l'ordinateur doivent être sur le **même Wi-Fi**.
-2. Lancer l'API (`pnpm dev`), puis l'application : `pnpm --filter @micka/mobile start`.
-3. Scanner le QR code affiché avec Expo Go. L'application joint l'API de l'ordinateur sur le port 4000
-   (autoriser ce port dans le pare-feu Windows si la connexion échoue).
-4. Autre serveur (recette, production) : définir `EXPO_PUBLIC_API_URL` (ex. `https://api.exemple.gn/api/v1`).
+2. Lancer l'API : `pnpm --filter @micka/api dev` (port 4000).
+3. Dans un autre terminal, lancer l'application : `pnpm --filter @micka/mobile start:telephone`.
+   - La commande trouve seule l'adresse Wi-Fi de l'ordinateur (en ignorant les cartes virtuelles VMware, VirtualBox, Hyper-V, WSL), la donne à Expo et lance Expo pour **Expo Go** (`expo start --go`).
+   - Adresse imposée si besoin : `pnpm --filter @micka/mobile start:telephone 192.168.1.50`.
+   - Ne pas utiliser `pnpm --filter @micka/mobile start` pour Expo Go : depuis l'ajout de `expo-dev-client`, il prépare l'application de développement compilée (EAS), et l'adresse annoncée peut être `127.0.0.1`, injoignable par le téléphone.
+4. Scanner le QR code avec Expo Go, ou saisir l'adresse affichée (`exp://<adresse>:8081`). L'application joint l'API de l'ordinateur sur le port 4000 (Node.js doit être autorisé dans le pare-feu Windows pour le réseau utilisé, public ou privé).
+5. Autre serveur (recette, production) : définir `EXPO_PUBLIC_API_URL` (ex. `https://api.exemple.gn/api/v1`).
+
+Si l'application est lente ou affiche « Serveur injoignable » alors que tout est lancé : l'API de l'ordinateur utilise la base Neon, et la connexion Internet vers Neon peut être lente ou coupée par moments (vérifier avec `http://localhost:4000/api/v1/health` : `latencyMs`).
 
 ### Données de démonstration
 

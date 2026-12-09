@@ -19,7 +19,8 @@
     "db:seed-demo": "tsx src/scripts/seed-demo.ts",
     "test": "vitest run",
     "test:watch": "vitest",
-    "e2e:server": "tsx src/test/e2e-server.ts"
+    "e2e:server": "tsx src/test/e2e-server.ts",
+    "guide:server": "tsx src/test/guide-server.ts"
   },
   "dependencies": {
     "@micka/shared": "workspace:*",

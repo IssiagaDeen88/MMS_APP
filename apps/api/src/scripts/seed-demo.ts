@@ -97,7 +97,7 @@ async function api<T = any>(actor: Actor, method: Method, path: string, body?: u
   let req = request(app)[method](path).set("Authorization", `Bearer ${token}`);
   if (body !== undefined) req = req.send(body as object);
   const res = await req;
-  if (res.status >= 400) throw new ApiError(path, res.status, res.body?.error?.code, res.body?.error?.message ?? "");
+  if (res.status >= 400) throw new ApiError(path, res.status, res.body?.error?.code, `${res.body?.error?.message ?? ""}${res.body?.error?.details ? ` ${JSON.stringify(res.body.error.details)}` : ""}`);
   return res.body as T;
 }
 
@@ -117,7 +117,9 @@ async function attempt<T>(label: string, fn: () => Promise<T>): Promise<T | null
 
 /** Dates saisies (pas « maintenant ») ou techniques : jamais déplacées. */
 const FIXED_COLUMNS = new Set(["expiresAt", "lockedUntil", "lastLoginAt", "invoiceDate", "expenseDate", "dueDate", "dueAt", "expectedAt"]);
-const FIXED_TABLES = new Set(["_prisma_migrations", "sessions"]);
+// Sessions de caisse : datées à part (cashDates), une fois la journée clôturée. Reculées dès l'ouverture,
+// elles seraient vues comme oubliées la veille et fermées par la clôture automatique de 23 h 55.
+const FIXED_TABLES = new Set(["_prisma_migrations", "sessions", "cash_sessions"]);
 let shiftSql: (since: string, deltaMs: number) => string;
 let skewMs = 0;
 
@@ -141,6 +143,26 @@ async function at<T>(when: Date, fn: () => Promise<T>): Promise<T> {
     const delta = Date.now() - when.getTime();
     if (delta > 0) await prisma.$executeRawUnsafe(shiftSql(since.toISOString().replace("T", " ").replace("Z", ""), delta));
   }
+}
+
+/** Heures d'ouverture des sessions de caisse simulées, appliquées par cashDates. */
+const openedAtById = new Map<string, Date>();
+
+/** Ouvre une caisse à l'heure simulée `when` (la session elle-même reste datée de maintenant jusqu'à sa clôture). */
+async function openCash(actor: Actor, cashRegisterId: string, openingFloat: number, when: Date): Promise<{ id: string } | null> {
+  const s = await at(when, () => attempt("Ouverture de caisse", () => api<{ id: string }>(actor, "post", "/api/v1/cash/sessions", { cashRegisterId, openingFloat })));
+  if (s) {
+    openedAtById.set(s.id, when);
+    // Session du jour : déjà dans la bonne journée, elle peut être datée tout de suite.
+    if (ymd(when) === ymd(NOW)) await cashDates(s.id, {});
+  }
+  return s;
+}
+
+/** Date une session de caisse : ouverture simulée, et clôture / validation quand elles ont eu lieu. */
+async function cashDates(id: string, dates: { closedAt?: Date; validatedAt?: Date }) {
+  const openedAt = openedAtById.get(id);
+  await prisma.cashSession.update({ where: { id }, data: { ...(openedAt && { openedAt }), ...dates } });
 }
 
 const NOW = new Date();
@@ -261,7 +283,9 @@ async function setup(admin: Actor) {
   const roleIds: Record<string, string> = {};
   for (const t of ROLE_TEMPLATES) {
     const existing = await prisma.role.findFirst({ where: { companyId: admin.companyId, name: t.name } });
-    const permissions = t.key === "cashier" ? [...t.permissions, ...CASHIER_EXTRA.map((code) => ({ code, scope: "all" as const }))] : t.permissions;
+    // Droits ajoutés au caissier de la démonstration, sauf ceux que le modèle contient déjà (pas de doublon).
+    const extra = t.key === "cashier" ? CASHIER_EXTRA.filter((code) => !t.permissions.some((p) => p.code === code)) : [];
+    const permissions = [...t.permissions, ...extra.map((code) => ({ code, scope: "all" as const }))];
     roleIds[t.key] = existing?.id ?? (await api(admin, "post", "/api/v1/roles", { name: t.name, description: t.description, permissions })).id;
   }
 
@@ -382,7 +406,7 @@ async function main() {
     for (const c of cashiers) {
       const t = dayAt(daysAgo, 8, c.index * 10);
       if (!inPast(t)) continue;
-      const s = await at(t, () => attempt("Ouverture de caisse", () => api(c.actor, "post", "/api/v1/cash/sessions", { cashRegisterId: c.register, openingFloat: 200000 })));
+      const s = await openCash(c.actor, c.register, 200000, t);
       c.session = s?.id;
     }
     const active = cashiers.filter((c) => c.session);
@@ -527,12 +551,13 @@ async function main() {
       if (order) {
         await at(dayAt(daysAgo, 9, 35), () => attempt("Acompte", () => api(active[0]!.actor, "post", `/api/v1/service-orders/${order.id}/payments`, pay("Espèces", 100000))));
         // Le remboursement sort d'une caisse ouverte par celui qui annule (Caisse 2, libre ce jour-là).
-        const own = await at(dayAt(daysAgo, 15, 15), () => attempt("Ouverture de caisse", () => api(admin, "post", "/api/v1/cash/sessions", { cashRegisterId: registers[1], openingFloat: 100000 })));
+        const own = await openCash(admin, registers[1]!, 100000, dayAt(daysAgo, 15, 15));
         await at(dayAt(daysAgo, 15, 20), () => attempt("Annulation de prestation", () => api(admin, "post", `/api/v1/service-orders/${order.id}/cancel`, { reason: "Le client a renoncé (pièce trop chère)", refund: { paymentMethodId: methods["Espèces"] } })));
         if (own) {
           const current = await api(admin, "get", "/api/v1/cash/sessions/current");
           const counts = (current.session.methods as { paymentMethodId: string; expected: number }[]).map((m) => ({ paymentMethodId: m.paymentMethodId, declaredAmount: Math.max(0, m.expected) }));
           await at(dayAt(daysAgo, 15, 30), () => attempt("Clôture", () => api(admin, "post", `/api/v1/cash/sessions/${own.id}/close`, { counts })));
+          await cashDates(own.id, { closedAt: dayAt(daysAgo, 15, 30) });
         }
       }
     }
@@ -600,10 +625,15 @@ async function main() {
         const current = await api(c.actor, "get", "/api/v1/cash/sessions/current");
         const diff = chance(0.15) ? pick([-5000, -2000, 1000]) : 0;
         const counts = (current.session.methods as { paymentMethodId: string; name: string; expected: number }[]).map((m) => ({ paymentMethodId: m.paymentMethodId, declaredAmount: Math.max(0, m.expected + (m.name === "Espèces" ? diff : 0)) }));
-        await at(dayAt(daysAgo, 18, 30 + c.index * 5), () => attempt("Clôture", () => api(c.actor, "post", `/api/v1/cash/sessions/${c.session}/close`, { counts, ...(diff !== 0 && { note: diff < 0 ? "Manque constaté au comptage" : "Surplus constaté au comptage" }) })));
+        const closedAt = dayAt(daysAgo, 18, 30 + c.index * 5);
+        await at(closedAt, () => attempt("Clôture", () => api(c.actor, "post", `/api/v1/cash/sessions/${c.session}/close`, { counts, ...(diff !== 0 && { note: diff < 0 ? "Manque constaté au comptage" : "Surplus constaté au comptage" }) })));
         // Sans écart, la clôture est validée d'office ; avec un écart, le responsable la valide.
         const status = (await prisma.cashSession.findUnique({ where: { id: c.session! }, select: { status: true } }))?.status;
-        if (status === "CLOSED") await at(dayAt(daysAgo, 19, c.index * 5), () => attempt("Validation de clôture", () => api(admin, "post", `/api/v1/cash/sessions/${c.session}/validate`, { note: "Écart accepté" })));
+        const validatedAt = dayAt(daysAgo, 19, c.index * 5);
+        if (status === "CLOSED") await at(validatedAt, () => attempt("Validation de clôture", () => api(admin, "post", `/api/v1/cash/sessions/${c.session}/validate`, { note: "Écart accepté" })));
+        // Sans écart, la clôture vaut validation : même heure.
+        const after = await prisma.cashSession.findUnique({ where: { id: c.session! }, select: { validatedAt: true } });
+        await cashDates(c.session!, { closedAt, ...(after?.validatedAt && { validatedAt: status === "CLOSED" ? validatedAt : closedAt }) });
       }
     }
     process.stdout.write(`✓ (${salesCount} ventes)\n`);

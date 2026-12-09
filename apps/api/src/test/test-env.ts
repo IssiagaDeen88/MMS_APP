@@ -10,6 +10,8 @@ import { existsSync } from "node:fs";
 export const TEST_DATABASE = "micka_test";
 /** Base des tests de parcours du site (Playwright, apps/web/e2e) : séparée, recréée à chaque lancement. */
 export const E2E_DATABASE = "micka_e2e";
+/** Base des captures d'écran du guide utilisateur (apps/web/guide) : séparée, recréée à chaque lancement. */
+export const GUIDE_DATABASE = "micka_guide";
 
 function withDatabase(rawUrl: string, database: string): string {
   const url = new URL(rawUrl);

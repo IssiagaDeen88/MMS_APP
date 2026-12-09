@@ -17,6 +17,8 @@
   },
   "include": [
     "e2e",
-    "playwright.config.ts"
+    "playwright.config.ts",
+    "guide",
+    "playwright.guide.config.ts"
   ]
 }
