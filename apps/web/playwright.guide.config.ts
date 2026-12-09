@@ -33,7 +33,7 @@ export default defineConfig({
     viewport: { width: 1366, height: 800 },
     reducedMotion: "reduce",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1366, height: 800 } } }],
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1366, height: 800 }, launchOptions: { args: ["--lang=fr-FR"] } } }],
   webServer: [
     {
       command: "pnpm --filter @micka/api guide:server",
