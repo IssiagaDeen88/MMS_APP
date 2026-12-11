@@ -19,7 +19,8 @@ const webOrigin = process.env.GUIDE_WEB_ORIGIN ?? "http://localhost:5175";
 
 const { ADMIN_DIRECT_URL, ...env } = buildTestEnv(GUIDE_DATABASE);
 if (!ADMIN_DIRECT_URL) throw new Error("Captures du guide : définissez TEST_DATABASE_URL (PostgreSQL du poste) dans apps/api/.env.test.");
-Object.assign(process.env, env, { NODE_ENV: "development", PORT: port, WEB_ORIGIN: webOrigin, LOG_LEVEL: "warn" });
+// Mode « test » : pas de limite de 10 connexions par quart d'heure (une connexion par test de capture), pas de notification push.
+Object.assign(process.env, env, { NODE_ENV: "test", PORT: port, WEB_ORIGIN: webOrigin, LOG_LEVEL: "warn" });
 
 // Création de la base et migrations, avant de charger le code de l'API (qui lit DATABASE_URL au chargement).
 const { PrismaClient } = await import("../generated/prisma/client.js");
