@@ -86,6 +86,10 @@ La **cloche** en haut à droite indique, avec une pastille rouge, le nombre de n
 - Cliquez sur la cloche pour voir les dernières notifications, puis sur l'une d'elles pour ouvrir l'élément concerné.
 - **Tout marquer comme lu** remet le compteur à zéro.
 - **Voir toutes les notifications** ouvre la liste complète.
+- Pour **masquer** une notification dont vous n'avez plus besoin, cliquez sur la **croix** à droite de la ligne. Sur ordinateur, elle apparaît quand la souris passe sur la notification.
+- Sur la page **Notifications**, **Masquer les lues** retire d'un coup toutes les notifications déjà lues. Une confirmation est demandée. Les non lues restent affichées.
+
+Masquer une notification ne supprime pas l'opération concernée : la vente, la dépense ou le paiement restent enregistrés, et le journal d'audit en garde la trace. Sur l'application mobile, l'écran **Notifications** propose les mêmes boutons. Les notifications lues sont de toute façon effacées automatiquement au bout de 90 jours.
 
 ![Notifications](images/01-notifications.png)
 

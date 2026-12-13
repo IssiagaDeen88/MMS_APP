@@ -1,20 +1,21 @@
 import { URGENT_NOTIFICATION_TYPES, type NotificationItem } from "@micka/shared";
 import { Stack } from "expo-router";
-import { Bell, CheckCheck } from "@/components/icons";
+import { Bell, CheckCheck, EyeOff, X } from "@/components/icons";
 import { useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, View } from "react-native";
+import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, View } from "react-native";
 import { Text } from "@/components/text";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ErrorBanner, styles } from "@/components/ui";
-import { useMarkRead, useNotificationList } from "@/features/notifications/api";
+import { useHideNotifications, useMarkRead, useNotificationList } from "@/features/notifications/api";
 import { ApiError } from "@/lib/api-client";
 import { formatRelative } from "@/lib/format";
 import { colors, radius, space } from "@/lib/theme";
 
-/** Notifications de l'utilisateur : un appui la marque comme lue et affiche tout le texte. */
+/** Notifications de l'utilisateur : un appui la marque comme lue et affiche tout le texte ; la croix la masque. */
 
 function Row({ n }: { n: NotificationItem }) {
   const markRead = useMarkRead();
+  const hide = useHideNotifications();
   const [open, setOpen] = useState(false);
   const urgent = URGENT_NOTIFICATION_TYPES.includes(n.type);
   return (
@@ -31,6 +32,7 @@ function Row({ n }: { n: NotificationItem }) {
         backgroundColor: pressed ? colors.muted : n.read ? colors.card : colors.secondary,
         borderWidth: 1,
         borderColor: colors.border,
+        opacity: hide.isPending ? 0.5 : 1,
       })}
     >
       <View style={{ padding: space(2), borderRadius: radius.sm, backgroundColor: urgent ? colors.destructiveSoft : colors.secondary, alignSelf: "flex-start" }}>
@@ -48,6 +50,16 @@ function Row({ n }: { n: NotificationItem }) {
         </Text>
       </View>
       {!n.read && <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: colors.primary, marginTop: space(1.5) }} />}
+      <Pressable
+        onPress={() => hide.mutate([n.id])}
+        disabled={hide.isPending}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel={`Masquer la notification « ${n.title} »`}
+        style={({ pressed }) => ({ alignSelf: "flex-start", padding: space(1), borderRadius: radius.sm, backgroundColor: pressed ? colors.muted : "transparent" })}
+      >
+        <X size={18} color={colors.mutedForeground} />
+      </Pressable>
     </Pressable>
   );
 }
@@ -56,8 +68,18 @@ export default function NotificationsScreen() {
   const [etat, setEtat] = useState<"toutes" | "non_lues">("toutes");
   const list = useNotificationList(etat);
   const markRead = useMarkRead();
+  const hide = useHideNotifications();
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
   const unread = list.data?.pages[0]?.unread ?? 0;
+  // Nombre de notifications lues (toutes moins les non lues), connu seulement sur le filtre « Toutes ».
+  const read = etat === "toutes" ? (list.data?.pages[0]?.total ?? 0) - unread : 0;
+
+  function confirmHideRead() {
+    Alert.alert("Masquer les notifications lues ?", `Les ${read} notification${read > 1 ? "s" : ""} déjà lue${read > 1 ? "s" : ""} disparaîtront de votre liste. Les non lues restent affichées.`, [
+      { text: "Annuler", style: "cancel" },
+      { text: "Masquer", style: "destructive", onPress: () => hide.mutate(undefined) },
+    ]);
+  }
   const [refreshing, setRefreshing] = useState(false);
 
   return (
@@ -94,7 +116,7 @@ export default function NotificationsScreen() {
         onEndReached={() => list.hasNextPage && !list.isFetchingNextPage && void list.fetchNextPage()}
         onEndReachedThreshold={0.4}
         ListHeaderComponent={
-          <View style={{ flexDirection: "row", gap: space(2) }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space(2) }}>
             {(
               [
                 ["toutes", "Toutes"],
@@ -109,6 +131,18 @@ export default function NotificationsScreen() {
                 <Text style={{ fontWeight: "600", color: etat === key ? colors.primaryForeground : colors.foreground }}>{label}</Text>
               </Pressable>
             ))}
+            {read > 0 && (
+              <Pressable
+                onPress={confirmHideRead}
+                disabled={hide.isPending}
+                accessibilityRole="button"
+                accessibilityLabel="Masquer les notifications lues"
+                style={{ marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: space(1), paddingHorizontal: space(2), paddingVertical: space(2) }}
+              >
+                <EyeOff size={16} color={colors.primary} />
+                <Text style={{ color: colors.primary, fontWeight: "600" }}>Masquer les lues</Text>
+              </Pressable>
+            )}
           </View>
         }
         ListEmptyComponent={

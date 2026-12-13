@@ -1,4 +1,4 @@
-import { NOTIFICATION_TYPES, notificationListSchema, notificationReadSchema, pushDeviceRemoveSchema, pushDeviceSchema, type NotificationItem, type NotificationType } from "@micka/shared";
+import { NOTIFICATION_TYPES, notificationHideSchema, notificationListSchema, notificationReadSchema, pushDeviceRemoveSchema, pushDeviceSchema, type NotificationItem, type NotificationType } from "@micka/shared";
 import { prisma } from "../../lib/prisma.js";
 import type { AuthContext } from "../../types/express.js";
 
@@ -44,6 +44,18 @@ export async function markRead(auth: AuthContext, rawInput: unknown) {
     data: { readAt: new Date() },
   });
   return { updated: count, ...(await unreadCount(auth)) };
+}
+
+/**
+ * Masque (supprime) les notifications indiquées, lues ou non, ou toutes celles déjà lues de l'utilisateur.
+ * Une notification n'est qu'un avertissement : l'opération elle-même reste dans le journal d'audit.
+ */
+export async function hideNotifications(auth: AuthContext, rawInput: unknown) {
+  const input = notificationHideSchema.parse(rawInput ?? {});
+  const { count } = await prisma.notification.deleteMany({
+    where: { userId: auth.userId, ...(input.ids ? { id: { in: input.ids } } : { readAt: { not: null } }) },
+  });
+  return { deleted: count, ...(await unreadCount(auth)) };
 }
 
 /**

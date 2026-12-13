@@ -197,4 +197,26 @@ describe("Notifications : consultation", () => {
     expect(await purgeOldNotifications()).toBe(1);
     expect(await prisma.notification.count({ where: { userId: other.id } })).toBe(2);
   });
+
+  it("masquer : une notification (lue ou non) ou toutes les lues ; jamais celles d'un autre", async () => {
+    const other = await createUser({ username: "autre", permissions: [] });
+    const make = (userId: string, title: string, extra: object = {}) => prisma.notification.create({ data: { userId, type: "payment", title, ...extra } });
+    const unreadOne = await make(adminId, "Non lue");
+    const readOne = await make(adminId, "Lue", { readAt: new Date() });
+    await make(adminId, "Autre lue", { readAt: new Date() });
+    await make(adminId, "Gardée");
+    const theirs = await make(other.id, "Pas pour l'admin", { readAt: new Date() });
+
+    // Une notification précise, même non lue ; l'identifiant d'un autre utilisateur est ignoré.
+    expect((await call(admin).post("/api/v1/notifications/hide").send({ ids: [unreadOne.id, theirs.id] })).body).toEqual({ deleted: 1, unread: 1 });
+    expect(await prisma.notification.findUnique({ where: { id: theirs.id } })).not.toBeNull();
+
+    // Sans liste : toutes les lues, les non lues restent.
+    expect((await call(admin).post("/api/v1/notifications/hide").send({})).body).toEqual({ deleted: 2, unread: 1 });
+    expect(await prisma.notification.findUnique({ where: { id: readOne.id } })).toBeNull();
+    expect((await call(admin).get("/api/v1/notifications")).body.items.map((i: { title: string }) => i.title)).toEqual(["Gardée"]);
+    expect(await prisma.notification.count({ where: { userId: other.id } })).toBe(1);
+
+    expect((await call(admin).post("/api/v1/notifications/hide").send({ ids: ["pas-un-uuid"] })).status).toBe(400);
+  });
 });

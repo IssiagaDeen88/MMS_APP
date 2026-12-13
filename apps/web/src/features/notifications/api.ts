@@ -43,3 +43,12 @@ export function useMarkRead() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["notifications"] }),
   });
 }
+
+/** Masque les notifications indiquées (sans liste : toutes celles déjà lues). */
+export function useHideNotifications() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (ids?: string[]) => api.request<{ deleted: number; unread: number }>("/notifications/hide", { method: "POST", body: ids ? { ids } : {} }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["notifications"] }),
+  });
+}

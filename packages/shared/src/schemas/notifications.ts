@@ -41,6 +41,11 @@ export const notificationReadSchema = z.object({
   ids: z.array(z.uuid({ error: "Identifiant invalide." })).max(200).optional(),
 });
 
+export const notificationHideSchema = z.object({
+  /** Sans liste : toutes les notifications déjà lues de l'utilisateur. */
+  ids: z.array(z.uuid({ error: "Identifiant invalide." })).max(200).optional(),
+});
+
 export interface NotificationItem {
   id: string;
   type: NotificationType;

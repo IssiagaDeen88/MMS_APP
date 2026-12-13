@@ -52,6 +52,7 @@ import {
   listUsersQuerySchema,
   moneyAdjustmentSchema,
   notificationListSchema,
+  notificationHideSchema,
   notificationReadSchema,
   offlineSaleSchema,
   offlineServiceOrderSchema,
@@ -424,6 +425,7 @@ export const CATALOG: Record<string, RouteDoc> = {
   "GET /api/v1/notifications": { summary: "Mes notifications", query: notificationListSchema },
   "GET /api/v1/notifications/unread-count": { summary: "Nombre de notifications non lues" },
   "POST /api/v1/notifications/read": { summary: "Marquer des notifications comme lues", body: notificationReadSchema },
+  "POST /api/v1/notifications/hide": { summary: "Masquer des notifications (sans liste : toutes celles déjà lues)", body: notificationHideSchema },
   "POST /api/v1/notifications/devices": {
     summary: "Enregistrer le téléphone pour les notifications push",
     body: pushDeviceSchema,
