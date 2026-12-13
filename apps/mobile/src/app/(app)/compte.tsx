@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Alert, View } from "react-native";
 import { Text } from "@/components/text";
 import { Button, Card, Screen, Title, styles } from "@/components/ui";
+import { AdminLinks } from "@/features/admin/admin-links";
 import { useAuth, useMe } from "@/features/auth/auth-context";
 import { ChangePasswordForm } from "@/features/auth/change-password-form";
 import { EXPENSES_HREF } from "@/features/expenses/api";
@@ -104,6 +105,7 @@ export default function AccountScreen() {
 
       <MyDay />
       <MyExpenses />
+      <AdminLinks />
       {(hasPermission("sales.create") || hasPermission("services.create") || waiting > 0) && (
         <Button label={waiting > 0 ? `Opérations hors ligne (${waiting})` : "Opérations hors ligne"} variant="outline" icon={CloudUpload} onPress={() => router.push("/operations")} />
       )}

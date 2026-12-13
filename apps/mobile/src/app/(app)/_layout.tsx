@@ -1,5 +1,6 @@
 import type { PermissionCode } from "@micka/shared";
 import { BottomTabBar, Tabs } from "expo-router/tabs";
+import { Easing, useWindowDimensions } from "react-native";
 import { House, Package, ShoppingCart, UserRound, Users, Wrench, type LucideIcon } from "@/components/icons";
 import { useAuth } from "@/features/auth/auth-context";
 import { useUnreadCount } from "@/features/notifications/api";
@@ -26,6 +27,7 @@ export default function AppTabs() {
   usePushNotifications();
   const unread = useUnreadCount().data?.unread ?? 0;
   const reduceMotion = useReduceMotion();
+  const { width } = useWindowDimensions();
   return (
     <Tabs
       tabBar={(props) => (
@@ -36,8 +38,16 @@ export default function AppTabs() {
       )}
       screenOptions={{
         headerShown: false,
-        // Changement d'onglet : fondu enchaîné (aucune animation si le téléphone les réduit).
-        animation: reduceMotion ? "none" : "fade",
+        // Changement d'onglet : l'écran glisse vers la gauche ou la droite selon la place de l'onglet dans la
+        // barre (aucune animation si le téléphone les réduit).
+        ...(reduceMotion
+          ? { animation: "none" as const }
+          : {
+              transitionSpec: { animation: "timing" as const, config: { duration: 260, easing: Easing.out(Easing.cubic) } },
+              sceneStyleInterpolator: ({ current }) => ({
+                sceneStyle: { transform: [{ translateX: current.progress.interpolate({ inputRange: [-1, 0, 1], outputRange: [-width, 0, width] }) }] },
+              }),
+            }),
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.mutedForeground,
         tabBarStyle: { backgroundColor: colors.card, borderTopColor: colors.border },

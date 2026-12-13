@@ -130,6 +130,17 @@ Ouvrez l'application **Micka**, puis saisissez le **même identifiant et le mêm
 
 Les onglets en bas de l'écran donnent accès aux rubriques : **Accueil**, **Ventes**, **Produits**, **Clients**, **Services** et **Compte**. Comme sur le Web, seuls les onglets autorisés par vos permissions s'affichent. L'onglet **Compte** affiche votre identité, votre rôle et votre activité du jour, et permet de **changer son mot de passe** et de **se déconnecter**.
 
+### Administration depuis le téléphone
+
+Les responsables gèrent aussi l'entreprise depuis l'application. Dans l'onglet **Compte**, la section **Administration** affiche les rubriques auxquelles vous avez droit ; chacune ouvre son écran :
+
+- **Utilisateurs** : rechercher un compte, voir son état (actif, désactivé, bloqué après trop d'erreurs) et ses connexions, **désactiver** un compte (l'employé est déconnecté aussitôt de tous ses appareils, par exemple si son téléphone est perdu), le **réactiver**, l'**archiver**, **réinitialiser son mot de passe** (le mot de passe provisoire s'affiche et peut être envoyé par WhatsApp ou SMS avec **Envoyer**), changer ses **rôles** et **créer un nouveau compte**.
+- **Caisse** : les sessions de caisse (ouvertes, à valider, validées) et, pour chacune, l'attendu, le constaté et l'écart par mode de paiement. On peut y **clôturer sa caisse** ; l'Administrateur général peut aussi **clôturer la caisse d'un employé** restée ouverte, **saisir le comptage** d'une caisse clôturée automatiquement à 23 h 55 et **valider un écart** avec une note.
+- **Finances** : la **trésorerie** (solde total et solde de chaque mode de paiement, reçu et sorti, sur aujourd'hui, 7 jours, ce mois, le mois dernier ou depuis le début, avec le détail par type de mouvement), le **journal des mouvements** (entrées et sorties, filtrables, aussi pour un seul mode), les **transferts entre modes** (en faire un, par exemple un retrait Orange Money mis en espèces, ou l'annuler avec un motif) et l'accès aux **dépenses**.
+- **Rapports** : les 18 rapports de la plateforme, rangés par famille. Pour chacun : la période (30 derniers jours par défaut, aujourd'hui, 7 jours, ce mois, le mois dernier) et les mêmes choix que sur le Web (regroupement, état…), les chiffres clés, le total et le détail ligne par ligne. Avec le droit **Exporter les rapports**, les boutons **PDF** et **Excel** préparent le fichier et ouvrent le menu de partage du téléphone (WhatsApp, e-mail, Drive, impression…). Le filtre par catégorie ou par fournisseur reste sur la plateforme Web.
+
+Les mêmes règles que sur la plateforme Web s'appliquent : vous ne pouvez pas désactiver votre propre compte, et seul un Administrateur général peut modifier le compte d'un Administrateur général.
+
 ### Travailler sans connexion
 
 L'application continue de fonctionner quand le téléphone perd Internet. Les opérations enregistrées hors connexion sont mises **en attente** et partent automatiquement dès que la connexion revient. Le bouton **Opérations hors ligne** de l'onglet **Compte** indique combien attendent encore.

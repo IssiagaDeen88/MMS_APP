@@ -146,9 +146,29 @@ function createApiClient() {
     throw error;
   }
 
+  /**
+   * Téléchargement d'un fichier protégé (rapport PDF ou Excel…) : `run` reçoit un jeton d'accès valide et
+   * renvoie le statut HTTP obtenu ; un jeton expiré (401) est renouvelé une fois avant de réessayer.
+   */
+  async function withAccessToken(run: (token: string) => Promise<number>): Promise<void> {
+    if (accessToken === null && !(await refreshSession())) {
+      onSessionExpired?.();
+      throw new ApiError(401, "INVALID_SESSION", "Votre session a expiré. Veuillez vous reconnecter.");
+    }
+    let status = await run(accessToken!);
+    if (status === 401 && (await refreshSession())) status = await run(accessToken!);
+    if (status === 401) {
+      onSessionExpired?.();
+      throw new ApiError(401, "INVALID_SESSION", "Votre session a expiré. Veuillez vous reconnecter.");
+    }
+    if (status === 403) throw new ApiError(403, "FORBIDDEN", "Vous n'avez pas le droit d'exporter ce document.");
+    if (status < 200 || status >= 300) throw new ApiError(status, "ERROR", "Le fichier n'a pas pu être téléchargé. Veuillez réessayer.");
+  }
+
   return {
     baseUrl,
     request,
+    withAccessToken,
     refreshSession,
     storeTokens,
     /** Oublie la session sur le téléphone (après la déconnexion côté serveur). */

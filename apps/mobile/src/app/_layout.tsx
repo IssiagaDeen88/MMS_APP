@@ -90,6 +90,7 @@ function RootNavigator() {
         <Stack.Screen name="(app)" options={{ animation: reduceMotion ? "none" : "fade" }} />
         <Stack.Screen name="notifications" options={{ headerShown: true, title: "Notifications", headerTintColor: colors.primary, headerBackTitle: "Retour" }} />
         <Stack.Screen name="depenses" />
+        <Stack.Screen name="admin" />
         <Stack.Screen name="operations" options={{ headerShown: true, title: "Opérations hors ligne", headerTintColor: colors.primary, headerBackTitle: "Retour" }} />
       </Stack.Protected>
       <Stack.Protected guard={mustChange}>
