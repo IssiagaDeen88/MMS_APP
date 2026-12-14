@@ -1,7 +1,7 @@
 import type { ModuleKey } from "@micka/shared";
 import { useRouter, type Href } from "expo-router";
 import { Pressable, View } from "react-native";
-import { Banknote, ChartColumn, ChevronRight, Landmark, ShieldCheck, type LucideIcon } from "@/components/icons";
+import { Banknote, Boxes, ChartColumn, ChevronRight, Landmark, ShieldCheck, type LucideIcon } from "@/components/icons";
 import { Text } from "@/components/text";
 import { Card } from "@/components/ui";
 import { useAuth } from "@/features/auth/auth-context";
@@ -16,6 +16,7 @@ const SECTIONS: { label: string; hint: string; href: Href; icon: LucideIcon; mod
   { label: "Utilisateurs", hint: "Comptes, rôles, mots de passe, désactivation", href: "/admin/utilisateurs" as Href, icon: ShieldCheck, modules: ["users"] },
   { label: "Caisse", hint: "Sessions ouvertes, clôtures, comptage et écarts", href: "/admin/caisse" as Href, icon: Banknote, modules: ["cash"] },
   { label: "Finances", hint: "Trésorerie, journal, transferts entre modes", href: "/admin/finances" as Href, icon: Landmark, modules: ["finance"] },
+  { label: "Stock", hint: "Valeur, alertes, entrées, sorties, corrections, mouvements", href: "/admin/stock" as Href, icon: Boxes, modules: ["stock"] },
   { label: "Rapports", hint: "Ventes, stock, achats, finances : chiffres et PDF / Excel", href: "/admin/rapports" as Href, icon: ChartColumn, modules: ["reports"] },
 ];
 

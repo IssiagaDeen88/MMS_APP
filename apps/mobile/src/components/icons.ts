@@ -5,13 +5,15 @@
  */
 export type { LucideIcon, LucideProps } from "lucide-react-native";
 export { default as ArrowDownCircle } from "lucide-react-native/icons/arrow-down-circle";
+export { default as ArrowDownToLine } from "lucide-react-native/icons/arrow-down-to-line";
 export { default as ArrowLeftRight } from "lucide-react-native/icons/arrow-left-right";
 export { default as ArrowUpCircle } from "lucide-react-native/icons/arrow-up-circle";
+export { default as ArrowUpFromLine } from "lucide-react-native/icons/arrow-up-from-line";
 export { default as Banknote } from "lucide-react-native/icons/banknote";
 export { default as Bell } from "lucide-react-native/icons/bell";
 export { default as Boxes } from "lucide-react-native/icons/boxes";
-export { default as ChartColumn } from "lucide-react-native/icons/chart-column";
 export { default as Calculator } from "lucide-react-native/icons/calculator";
+export { default as ChartColumn } from "lucide-react-native/icons/chart-column";
 export { default as CheckCheck } from "lucide-react-native/icons/check-check";
 export { default as ChevronRight } from "lucide-react-native/icons/chevron-right";
 export { default as CircleCheck } from "lucide-react-native/icons/circle-check";
@@ -20,6 +22,7 @@ export { default as ClipboardCheck } from "lucide-react-native/icons/clipboard-c
 export { default as ClipboardList } from "lucide-react-native/icons/clipboard-list";
 export { default as Clock } from "lucide-react-native/icons/clock";
 export { default as CloudUpload } from "lucide-react-native/icons/cloud-upload";
+export { default as Coins } from "lucide-react-native/icons/coins";
 export { default as ExternalLink } from "lucide-react-native/icons/external-link";
 export { default as Eye } from "lucide-react-native/icons/eye";
 export { default as EyeOff } from "lucide-react-native/icons/eye-off";
@@ -44,6 +47,7 @@ export { default as Receipt } from "lucide-react-native/icons/receipt";
 export { default as ReceiptText } from "lucide-react-native/icons/receipt-text";
 export { default as RefreshCw } from "lucide-react-native/icons/refresh-cw";
 export { default as RotateCcw } from "lucide-react-native/icons/rotate-ccw";
+export { default as Scale } from "lucide-react-native/icons/scale";
 export { default as ScanBarcode } from "lucide-react-native/icons/scan-barcode";
 export { default as ScrollText } from "lucide-react-native/icons/scroll-text";
 export { default as Search } from "lucide-react-native/icons/search";

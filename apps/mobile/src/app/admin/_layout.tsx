@@ -16,6 +16,8 @@ export default function AdminStack() {
       <Stack.Screen name="finances/index" options={{ title: "Trésorerie" }} />
       <Stack.Screen name="finances/journal" options={{ title: "Journal des mouvements" }} />
       <Stack.Screen name="finances/transferts" options={{ title: "Transferts entre modes" }} />
+      <Stack.Screen name="stock/index" options={{ title: "Stock" }} />
+      <Stack.Screen name="stock/mouvements" options={{ title: "Mouvements de stock" }} />
       <Stack.Screen name="rapports/index" options={{ title: "Rapports" }} />
       <Stack.Screen name="rapports/[key]" options={{ title: "Rapport" }} />
     </Stack>

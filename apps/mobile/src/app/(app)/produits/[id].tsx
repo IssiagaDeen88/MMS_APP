@@ -1,10 +1,13 @@
 import { formatGnf } from "@micka/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams } from "expo-router";
+import { useState } from "react";
 import { ActivityIndicator, Image, View } from "react-native";
 import { Text } from "@/components/text";
+import { CircleCheck } from "@/components/icons";
 import { InfoRow, SectionTitle } from "@/components/lists";
 import { Card, DetailTitle, ErrorBanner, Screen, styles } from "@/components/ui";
+import { allowedOperations, StockOperationButtons, StockOperationSheet, type StockOperation } from "@/features/admin/stock-operation-sheet";
 import { useAuth } from "@/features/auth/auth-context";
 import { productImageUri, useMovements, useProduct } from "@/features/data";
 import { ApiError } from "@/lib/api-client";
@@ -14,7 +17,7 @@ import { StockBadge } from "@/features/stock-badge";
 import { localProduct, type LocalProduct } from "@/features/offline/local-copy";
 import { useOffline } from "@/features/offline/offline-context";
 
-/** Fiche produit : prix, stock, marge (selon les droits) et derniers mouvements de stock. */
+/** Fiche produit : prix, stock (entrée, sortie, correction selon les droits), marge et derniers mouvements de stock. */
 
 const qty = (q: number) => q.toLocaleString("fr-FR", { maximumFractionDigits: 3 });
 
@@ -46,6 +49,9 @@ export default function ProductScreen() {
   const product = useProduct(id);
   const local = useQuery({ queryKey: ["local", "product", id], queryFn: () => localProduct(id), enabled: !online && !product.data, networkMode: "always" });
   const movements = useMovements(id, hasPermission("stock.view"));
+  const operations = allowedOperations(hasPermission);
+  const [operation, setOperation] = useState<StockOperation | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const p = product.data;
   const unit = p?.unit?.symbol ? ` ${p.unit.symbol}` : "";
 
@@ -86,8 +92,26 @@ export default function ProductScreen() {
               <InfoRow label="Quantité" value={`${qty(p.stock.quantity)}${unit}`} strong danger={p.stockStatus !== "ok"} />
               <InfoRow label="Seuil d'alerte" value={`${qty(p.alertThreshold)}${unit}`} />
               {hasPermission("stock.view") && <InfoRow label="Valeur (coût moyen)" value={formatGnf(p.stock.value)} />}
+              {online && !p.archivedAt && operations.length > 0 && (
+                <View style={{ marginTop: space(3), gap: space(2) }}>
+                  {notice && (
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: space(2) }}>
+                      <CircleCheck size={18} color={colors.success} />
+                      <Text style={{ flex: 1, fontSize: 13, color: colors.secondaryForeground }}>{notice}</Text>
+                    </View>
+                  )}
+                  <StockOperationButtons
+                    operations={operations}
+                    onPick={(op) => {
+                      setNotice(null);
+                      setOperation(op);
+                    }}
+                  />
+                </View>
+              )}
             </Card>
           )}
+          {operation && <StockOperationSheet product={p} operation={operation} onDone={setNotice} onClose={() => setOperation(null)} />}
 
           {hasPermission("products.update") && (
             <Card>
