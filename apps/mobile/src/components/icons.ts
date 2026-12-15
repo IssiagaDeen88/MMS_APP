@@ -4,6 +4,8 @@
  * Pour une nouvelle icône : l'ajouter ici (nom du fichier : lucide-react-native/icons/<nom-en-kebab>).
  */
 export type { LucideIcon, LucideProps } from "lucide-react-native";
+export { default as Archive } from "lucide-react-native/icons/archive";
+export { default as ArchiveRestore } from "lucide-react-native/icons/archive-restore";
 export { default as ArrowDownCircle } from "lucide-react-native/icons/arrow-down-circle";
 export { default as ArrowDownToLine } from "lucide-react-native/icons/arrow-down-to-line";
 export { default as ArrowLeftRight } from "lucide-react-native/icons/arrow-left-right";
@@ -14,6 +16,7 @@ export { default as Bell } from "lucide-react-native/icons/bell";
 export { default as Boxes } from "lucide-react-native/icons/boxes";
 export { default as Calculator } from "lucide-react-native/icons/calculator";
 export { default as ChartColumn } from "lucide-react-native/icons/chart-column";
+export { default as Check } from "lucide-react-native/icons/check";
 export { default as CheckCheck } from "lucide-react-native/icons/check-check";
 export { default as ChevronRight } from "lucide-react-native/icons/chevron-right";
 export { default as CircleCheck } from "lucide-react-native/icons/circle-check";
@@ -41,6 +44,7 @@ export { default as Minus } from "lucide-react-native/icons/minus";
 export { default as Package } from "lucide-react-native/icons/package";
 export { default as PackageX } from "lucide-react-native/icons/package-x";
 export { default as Paperclip } from "lucide-react-native/icons/paperclip";
+export { default as Pencil } from "lucide-react-native/icons/pencil";
 export { default as Phone } from "lucide-react-native/icons/phone";
 export { default as Plus } from "lucide-react-native/icons/plus";
 export { default as Receipt } from "lucide-react-native/icons/receipt";
