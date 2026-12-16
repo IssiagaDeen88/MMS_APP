@@ -1,7 +1,7 @@
 # 0004 – Écarts techniques assumés par rapport au cahier des charges
 
 - **Date :** 8 décembre 2026
-- **Statut :** Accepté
+- **Statut :** Accepté (base de production : remplacé par [0005](0005-base-sur-le-serveur.md))
 - **Référence :** Cahier des charges V1.3, sections 2.2 (pile technologique), 2.3 (hébergement) et 8.3 (performances)
 
 ## Contexte

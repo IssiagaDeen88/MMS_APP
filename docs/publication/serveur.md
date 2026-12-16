@@ -10,26 +10,31 @@ Navigateur / application mobile
         │  HTTPS (443)
         ▼
 ┌──────────────── Serveur (Docker Compose) ────────────────┐
-│  web : Caddy                                              │
-│   - certificat HTTPS automatique (Let's Encrypt)          │
-│   - sert le site compilé                                  │
-│   - /api/v1/*  ──────────────►  api : Node.js (port 4000)    │
-└───────────────────────────────────────┬──────────────────┘
-                                        │ TLS
-                                        ▼
-                         Neon (PostgreSQL, région Francfort)
+│  web : Caddy                                             │
+│   - certificat HTTPS automatique (Let's Encrypt)         │
+│   - sert le site compilé                                 │
+│   - /api/v1/*  ─────────►  api : Node.js (port 4000)     │
+│                                    │                     │
+│                                    ▼                     │
+│  sauvegarde (chaque jour)  ──►  db : PostgreSQL 17       │
+└───────┬──────────────────────────────────────────────────┘
+        │  copie chiffrée
+        ▼
+Stockage S3 chez un autre fournisseur
 ```
 
 - L'API tourne **en permanence** : elle ferme automatiquement les caisses, envoie les notifications et fait le ménage chaque jour. Pas d'hébergement « serverless » ni d'offre qui met le serveur en veille.
 - Le site et l'API partagent la **même adresse** (`https://<domaine>` et `https://<domaine>/api/v1`).
-- Aucun fichier n'est stocké sur le serveur : tout est dans la base. Seuls les certificats HTTPS sont conservés (volume `caddy_data`).
+- La base n'est joignable que par l'API et les sauvegardes : aucun port n'est ouvert vers l'extérieur.
+- Toutes les données, images et justificatifs compris, sont dans la base (volume `db_data`). Choix expliqué dans la décision [0005](../decisions/0005-base-sur-le-serveur.md).
 
 | Fichier | Rôle |
 |---|---|
-| `Dockerfile` | Construit les images `api`, `web` (Caddy + site) et `outils` (migrations, premier administrateur) |
+| `Dockerfile` | Construit les images `api`, `web` (Caddy + site), `outils` (migrations, premier administrateur) et `sauvegarde` |
 | `.dockerignore` | Exclut des images les secrets, `node_modules`, l'application mobile… |
 | `deploy/docker-compose.yml` | Lance les services |
 | `deploy/Caddyfile` | HTTPS, en-têtes de sécurité, cache du site, redirection de `/api` |
+| `deploy/sauvegarde/sauvegarde.sh` | Sauvegarde quotidienne, copie extérieure, vérification et restauration |
 | `deploy/.env.example` | Modèle des réglages (à copier en `deploy/.env` sur le serveur) |
 
 ## 1. Ce qu'il faut avant de commencer
@@ -37,7 +42,7 @@ Navigateur / application mobile
 Tous les comptes sont ouverts **au nom de l'entreprise** (adresse e-mail de l'entreprise).
 
 - **Serveur** : VPS Linux (Ubuntu 24.04 LTS), 2 processeurs, 4 Go de mémoire, 40 Go de disque, situé en Europe.
-- **Base Neon** : offre payante (sauvegardes et restauration à une date donnée), région `eu-central-1` (Francfort). Un projet ou une branche **vide** par environnement.
+- **Stockage des sauvegardes** : un espace (« bucket ») **privé** compatible S3, chez un **autre fournisseur** que le serveur, avec une clé d'accès limitée à cet espace (lecture, écriture, suppression).
 - **Nom de domaine** : un enregistrement DNS `A` (et `AAAA` si IPv6) vers l'adresse IP du serveur, par exemple `recette.exemple.com` puis `app.exemple.com`.
 
 ## 2. Préparer le serveur (une seule fois)
@@ -62,7 +67,8 @@ nano .env   # remplir toutes les valeurs (voir les commentaires du fichier)
 
 Points importants dans `deploy/.env` :
 - `DOMAIN` et `WEB_ORIGIN` désignent la même adresse (`recette.exemple.com` et `https://recette.exemple.com`).
-- `JWT_SECRET` est **différente** pour chaque environnement.
+- `JWT_SECRET`, `DB_PASSWORD` et `SAUVEGARDE_MOT_DE_PASSE` sont **différents** pour chaque environnement.
+- `DB_PASSWORD` ne contient que des lettres et des chiffres, et se choisit avant la première installation.
 - En production, la base est **vide** : ne jamais y lancer `db:seed-demo` (le script refuse d'ailleurs de s'exécuter en production).
 
 ## 3. Première installation
@@ -73,17 +79,17 @@ Depuis le dossier `deploy/` :
 # 1. Construire les images (quelques minutes la première fois).
 docker compose --profile outils build
 
-# 2. Créer les tables (migrations Prisma).
+# 2. Démarrer la base et créer les tables (migrations Prisma).
 docker compose run --rm outils
 
 # 3. Créer le premier administrateur (questions posées à l'écran, mot de passe masqué).
 docker compose run --rm outils pnpm admin:create-first
 
-# 4. Démarrer le site et l'API.
+# 4. Démarrer le site, l'API et les sauvegardes.
 docker compose up -d
 
 # 5. Vérifier.
-docker compose ps                          # api : healthy
+docker compose ps                          # db, api et sauvegarde : healthy
 curl https://recette.exemple.com/api/v1/health
 ```
 
@@ -96,6 +102,7 @@ cd ~/micka
 git pull
 cd deploy
 docker compose --profile outils build
+docker compose exec sauvegarde sauvegarde maintenant   # sauvegarde avant toute modification
 docker compose run --rm outils             # nouvelles migrations éventuelles (sans effet s'il n'y en a pas)
 docker compose up -d                       # remplace les conteneurs modifiés
 docker image prune -f                      # supprime les anciennes images
@@ -112,6 +119,7 @@ Pendant le remplacement de l'API, le service est coupé quelques secondes. L'app
 | État des services | `docker compose ps` |
 | Journal de l'API | `docker compose logs -f api` |
 | Journal du serveur Web | `docker compose logs -f web` |
+| Journal des sauvegardes | `docker compose logs sauvegarde` |
 | Redémarrer l'API | `docker compose restart api` |
 | État de l'API et de la base | `curl https://<domaine>/api/v1/health` |
 
@@ -121,9 +129,47 @@ Pendant le remplacement de l'API, le service est coupé quelques secondes. L'app
 
 ## 6. Sauvegardes
 
-- **Base de données** : assurées par Neon (restauration à une date et une heure données, selon l'offre). Tester une restauration sur une branche Neon avant la mise en production.
-- **Serveur** : rien d'autre à sauvegarder que `deploy/.env` (à garder aussi dans un coffre de mots de passe de l'entreprise). Le serveur peut être reconstruit à partir de ce guide.
+> **Ne jamais lancer `docker compose down -v` en production** : l'option `-v` supprime la base **et** les sauvegardes du serveur.
+
+Le service `sauvegarde` copie toute la base chaque jour à 00 h 15 (après la clôture automatique des caisses de 23 h 55) :
+1. la sauvegarde est créée et relue sur le serveur ;
+2. elle est **chiffrée**, puis envoyée vers le stockage extérieur ;
+3. les sauvegardes de plus de 30 jours sont supprimées, seulement après une sauvegarde réussie.
+
+Après un échec ou un arrêt du serveur, un nouvel essai a lieu toutes les 5 minutes. En cas de perte totale du serveur, on perd au plus ce qui a été saisi depuis la dernière sauvegarde, soit **une journée**.
+
+**À garder hors du serveur**, dans le coffre de mots de passe de l'entreprise : une copie de `deploy/.env`. Sans `SAUVEGARDE_MOT_DE_PASSE`, les copies extérieures sont définitivement illisibles.
+
+| Besoin | Commande |
+|---|---|
+| Sauvegarder maintenant | `docker compose exec sauvegarde sauvegarde maintenant` |
+| Voir les sauvegardes | `docker compose exec sauvegarde sauvegarde liste` |
+| Vérifier la dernière (sans toucher à la base) | `docker compose exec sauvegarde sauvegarde verifier` |
+
+**Contrôles.** Aucune alerte n'est envoyée en cas d'échec :
+- **chaque semaine**, `docker compose ps` doit indiquer `sauvegarde : healthy` (dernière sauvegarde et dernier envoi de moins de 26 heures) ;
+- **avant l'ouverture, puis chaque mois**, lancer `sauvegarde verifier` : la sauvegarde est restaurée dans une base d'essai, son contenu est compté, puis la base d'essai est supprimée.
+
+### Restaurer une sauvegarde
+
+```bash
+docker compose stop api
+docker compose exec sauvegarde sauvegarde liste
+docker compose exec sauvegarde sauvegarde restaurer micka-AAAA-MM-JJ_HHMMSS.dump
+docker compose run --rm outils             # migrations plus récentes que la sauvegarde, s'il y en a
+docker compose up -d
+```
+
+Une confirmation est demandée. La base actuelle est d'abord sauvegardée, puis **renommée** (`micka_ancienne_…`), jamais supprimée. Une fois le résultat contrôlé, libérer la place :
+
+```bash
+docker compose exec db psql -U micka -d postgres -c 'DROP DATABASE "micka_ancienne_AAAAMMJJHHMMSS"'
+```
+
+### Serveur perdu
+
+Préparer un nouveau serveur (section 2) avec le `deploy/.env` gardé dans le coffre, construire les images, lancer `docker compose up -d db sauvegarde`, puis suivre « Restaurer une sauvegarde » : le fichier est repris de la copie extérieure. Faire enfin pointer le domaine vers le nouveau serveur.
 
 ## 7. Essai sur un poste de développement
 
-Avec Docker Desktop, depuis `deploy/` : créer un `.env` avec `DOMAIN=localhost`, `WEB_ORIGIN=https://localhost`, une base de **développement**, puis suivre l'étape 3. Le navigateur affiche un avertissement de certificat (certificat local de Caddy) : c'est normal.
+Avec Docker Desktop, depuis `deploy/` : créer un `.env` avec `DOMAIN=localhost`, `WEB_ORIGIN=https://localhost`, un `DB_PASSWORD` et un `JWT_SECRET` d'essai, puis suivre l'étape 3. Le navigateur affiche un avertissement de certificat (certificat local de Caddy) : c'est normal.

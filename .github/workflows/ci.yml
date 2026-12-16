@@ -87,7 +87,8 @@ jobs:
           retention-days: 7
 
   # Images de mise en ligne (Dockerfile, deploy/) : construction, migrations et démarrage complet
-  # sur une base PostgreSQL jetable, puis vérification du site et de l'API à travers Caddy (HTTPS local).
+  # sur une base PostgreSQL jetable, vérification du site et de l'API à travers Caddy (HTTPS local),
+  # puis sauvegarde, copie extérieure chiffrée (stockage S3 simulé) et restauration de la base.
   docker:
     name: Images Docker (construction et démarrage)
     runs-on: ubuntu-latest
@@ -105,24 +106,24 @@ jobs:
           cat > .env <<'EOF'
           DOMAIN=localhost
           ACME_EMAIL=ci@example.com
-          DATABASE_URL=postgresql://micka:micka@db:5432/micka
-          DIRECT_URL=postgresql://micka:micka@db:5432/micka
+          DB_PASSWORD=micka
           WEB_ORIGIN=https://localhost
           JWT_SECRET=cle-de-test-ci-uniquement-sans-valeur-0123456789
+          SAUVEGARDE_S3_ENDPOINT=http://s3:8080
+          SAUVEGARDE_S3_BUCKET=micka
+          SAUVEGARDE_S3_CLE_ACCES=ci
+          SAUVEGARDE_S3_CLE_SECRETE=secret-ci
+          SAUVEGARDE_MOT_DE_PASSE=mot-de-passe-ci
           EOF
           cat > docker-compose.ci.yml <<'EOF'
           services:
-            db:
-              image: postgres:17
-              environment: { POSTGRES_USER: micka, POSTGRES_PASSWORD: micka, POSTGRES_DB: micka }
-              healthcheck:
-                test: ["CMD", "pg_isready", "-U", "micka"]
-                interval: 3s
-                retries: 20
-            api:
-              depends_on: { db: { condition: service_healthy } }
-            outils:
-              depends_on: { db: { condition: service_healthy } }
+            # Stockage S3 simulé : le dossier /data/micka est le « bucket ».
+            s3:
+              image: rclone/rclone:1
+              command: serve s3 --auth-key ci,secret-ci --addr :8080 /data
+              tmpfs: [/data/micka]
+            sauvegarde:
+              depends_on: { s3: { condition: service_started } }
           EOF
           echo "COMPOSE_FILE=docker-compose.yml:docker-compose.ci.yml" >> "$GITHUB_ENV"
 
@@ -144,6 +145,34 @@ jobs:
           # Une route d'API inconnue répond 404, sans renvoyer la page du site.
           test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/api/inconnu)" = "404"
           curl -sSkI https://localhost/ | grep -qi '^strict-transport-security'
+
+      - name: Sauvegarder, vérifier et restaurer la base
+        run: |
+          sauvegarde() { docker compose exec -T sauvegarde sauvegarde "$@"; }
+          sql() { docker compose exec -T db psql -U micka -d micka -v ON_ERROR_STOP=1 -Atc "$1"; }
+
+          sql "CREATE TABLE ci_temoin AS SELECT 'avant' AS etat"
+          sauvegarde maintenant
+          FICHIER="$(docker compose exec -T sauvegarde sh -c 'ls /sauvegardes' | grep '\.dump$' | sort | tail -n 1)"
+          sauvegarde verifier "$FICHIER"
+
+          # La copie extérieure existe et elle est chiffrée (en-tête de rclone crypt).
+          docker compose exec -T s3 sh -c "head -c 6 /data/micka/$FICHIER*" | grep -q RCLONE
+
+          # API en marche : la restauration est refusée. Sans confirmation : rien n'est modifié.
+          if echo RESTAURER | sauvegarde restaurer "$FICHIER"; then exit 1; fi
+          sql "UPDATE ci_temoin SET etat = 'apres'"
+          docker compose stop api
+          if echo non | sauvegarde restaurer "$FICHIER"; then exit 1; fi
+          test "$(sql 'SELECT etat FROM ci_temoin')" = "apres"
+
+          # Serveur perdu : le fichier local n'existe plus, il est repris de la copie extérieure.
+          docker compose exec -T sauvegarde sh -c 'find /sauvegardes -name "*.dump" -delete'
+          echo RESTAURER | sauvegarde restaurer "$FICHIER"
+          test "$(sql 'SELECT etat FROM ci_temoin')" = "avant"
+
+          docker compose up -d --wait --wait-timeout 120
+          curl -fsSk https://localhost/api/v1/health | grep -q '"database":"ok"'
 
       - name: Journaux des services (en cas d'échec)
         if: failure()

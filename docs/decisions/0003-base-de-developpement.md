@@ -1,7 +1,7 @@
 # 0003 – Base de développement et future base de production
 
 - **Date :** 28 novembre 2026
-- **Statut :** Accepté
+- **Statut :** Accepté (base de production : remplacé par [0005](0005-base-sur-le-serveur.md))
 - **Complète :** [0002 – Base de données vide au démarrage](0002-base-vide-et-ordre-de-travail.md)
 
 ## Contexte

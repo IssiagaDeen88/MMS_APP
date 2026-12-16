@@ -5,6 +5,7 @@
 #   - api    : l'API Node, seulement les dépendances de production.
 #   - web    : Caddy (HTTPS automatique) qui sert le site compilé et redirige /api vers l'API.
 #   - outils : migrations Prisma et création du premier administrateur (usage ponctuel).
+#   - sauvegarde : sauvegarde quotidienne de la base, copie extérieure chiffrée, restauration.
 #  Utilisation : voir deploy/docker-compose.yml et docs/publication/serveur.md.
 # =============================================================================
 
@@ -72,3 +73,18 @@ CMD ["node", "dist/src/server.js"]
 FROM caddy:2-alpine AS web
 COPY deploy/Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /app/apps/web/dist /srv
+
+# --- Sauvegardes : pg_dump de la même version que la base (service « db »), rclone pour la copie extérieure.
+FROM rclone/rclone:1 AS rclone
+
+FROM postgres:17 AS sauvegarde
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates \
+ && install -d -o postgres -g postgres -m 700 /sauvegardes
+COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone
+COPY --chmod=755 deploy/sauvegarde/sauvegarde.sh /usr/local/bin/sauvegarde
+USER postgres
+VOLUME /sauvegardes
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 CMD ["sauvegarde", "sante"]
+ENTRYPOINT []
+CMD ["sauvegarde", "automatique"]

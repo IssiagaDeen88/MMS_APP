@@ -2,22 +2,88 @@
 # Toutes les commandes se lancent depuis le dossier deploy/ ; les valeurs viennent de deploy/.env.
 name: micka
 
+# Réglages de l'API, nommés un par un : elle ne reçoit pas les clés des sauvegardes.
+# Une ligne sans valeur reprend celle de deploy/.env, ou reste absente.
+x-api-env: &api-env
+  DATABASE_URL: postgresql://micka:${DB_PASSWORD:?DB_PASSWORD manquant dans deploy/.env}@db:5432/micka
+  WEB_ORIGIN: ${WEB_ORIGIN:?WEB_ORIGIN manquant dans deploy/.env}
+  JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant dans deploy/.env}
+  LOG_LEVEL:
+  ACCESS_TOKEN_TTL_MINUTES:
+  REFRESH_TOKEN_TTL_DAYS:
+  LOGIN_MAX_FAILURES:
+  LOGIN_LOCK_MINUTES:
+  API_DOCS_ENABLED:
+  SENTRY_DSN:
+  SENTRY_ENVIRONMENT:
+
 services:
+  # Base de données : joignable seulement par les autres services (aucun port ouvert sur le serveur).
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: micka
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant dans deploy/.env}
+      POSTGRES_DB: micka
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      # Par le réseau (-h) : le serveur provisoire de la première installation n'y répond pas.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "micka", "-d", "micka"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
+    stop_grace_period: 60s
+    logging: &logs
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+  # Sauvegarde quotidienne et copie extérieure chiffrée (voir la section 6 du guide).
+  sauvegarde:
+    build:
+      context: ..
+      target: sauvegarde
+    image: micka-sauvegarde
+    environment:
+      PGHOST: db
+      PGUSER: micka
+      PGPASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant dans deploy/.env}
+      PGDATABASE: micka
+      SAUVEGARDE_HEURE:
+      SAUVEGARDE_JOURS:
+      SAUVEGARDE_S3_ENDPOINT:
+      SAUVEGARDE_S3_REGION:
+      SAUVEGARDE_S3_BUCKET:
+      SAUVEGARDE_S3_CLE_ACCES:
+      SAUVEGARDE_S3_CLE_SECRETE:
+      SAUVEGARDE_MOT_DE_PASSE:
+    volumes:
+      - sauvegardes:/sauvegardes
+    depends_on:
+      db:
+        condition: service_healthy
+    init: true
+    restart: unless-stopped
+    logging: *logs
+
   api:
     build:
       context: ..
       target: api
     image: micka-api
-    env_file: .env
     environment:
+      <<: *api-env
       NODE_ENV: production
       PORT: "4000"
+    depends_on:
+      db:
+        condition: service_healthy
     init: true
     restart: unless-stopped
     stop_grace_period: 15s
-    logging: &logs
-      driver: json-file
-      options: { max-size: "10m", max-file: "5" }
+    logging: *logs
 
   web:
     build:
@@ -49,10 +115,19 @@ services:
       context: ..
       target: outils
     image: micka-outils
-    env_file: .env
+    environment:
+      <<: *api-env
+      DIRECT_URL: postgresql://micka:${DB_PASSWORD:?DB_PASSWORD manquant dans deploy/.env}@db:5432/micka
+    depends_on:
+      db:
+        condition: service_healthy
     profiles: [outils]
 
 volumes:
+  # Toutes les données de l'entreprise. Ne JAMAIS lancer « docker compose down -v » en production : -v les supprime.
+  db_data:
+  # Sauvegardes des 30 derniers jours (la copie extérieure protège de la perte du serveur).
+  sauvegardes:
   # Certificats HTTPS : à conserver (sinon Let's Encrypt est redemandé à chaque démarrage).
   caddy_data:
   caddy_config:
