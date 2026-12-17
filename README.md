@@ -50,6 +50,7 @@ docs/         Cahier des charges et décisions techniques
 | `pnpm test` | Lancer les tests |
 | `pnpm --filter @micka/api db:deploy` | Appliquer les migrations à la base du `.env` |
 | `pnpm --filter @micka/api db:seed-demo` | Remplir la **base de développement** avec 30 jours de données de démonstration |
+| `pnpm --filter @micka/api donnees:reinitialiser` | Réinitialiser les données de la base du `.env`, **sans sauvegarde**, API arrêtée (sur le serveur : `deploy/reinitialiser.sh`) |
 
 ### Application mobile (essais sur téléphone)
 

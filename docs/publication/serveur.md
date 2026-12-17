@@ -35,6 +35,7 @@ Stockage S3 chez un autre fournisseur
 | `deploy/docker-compose.yml` | Lance les services |
 | `deploy/Caddyfile` | HTTPS, en-têtes de sécurité, cache du site, redirection de `/api` |
 | `deploy/sauvegarde/sauvegarde.sh` | Sauvegarde quotidienne, copie extérieure, vérification et restauration |
+| `deploy/reinitialiser.sh` | Réinitialisation des données (développeur uniquement) |
 | `deploy/.env.example` | Modèle des réglages (à copier en `deploy/.env` sur le serveur) |
 
 ## 1. Ce qu'il faut avant de commencer
@@ -170,6 +171,39 @@ docker compose exec db psql -U micka -d postgres -c 'DROP DATABASE "micka_ancien
 
 Préparer un nouveau serveur (section 2) avec le `deploy/.env` gardé dans le coffre, construire les images, lancer `docker compose up -d db sauvegarde`, puis suivre « Restaurer une sauvegarde » : le fichier est repris de la copie extérieure. Faire enfin pointer le domaine vers le nouveau serveur.
 
-## 7. Essai sur un poste de développement
+## 7. Réinitialiser les données
+
+> **Réservé au développeur**, avec l'**accord écrit** de l'entreprise. L'application n'a volontairement aucun bouton pour cela.
+
+Avant : chaque téléphone ouvre l'application avec Internet et envoie ses ventes hors ligne. Une vente envoyée après la réinitialisation apparaîtrait dans les nouvelles données.
+
+```bash
+cd ~/micka/deploy
+./reinitialiser.sh
+```
+
+Le script arrête l'API, fait une sauvegarde (copie extérieure comprise), pose les questions, demande de taper le nom de l'entreprise, efface, puis redémarre l'API. Si la sauvegarde échoue ou si le nom est faux, rien n'est effacé.
+
+| Commande | Effacé | Conservé |
+|---|---|---|
+| `./reinitialiser.sh --garder-fiches` | Ventes, devis, prestations, achats, stock, caisse, trésorerie, dépenses, soldes, notifications, journal d'audit | Entreprise, réglages, utilisateurs, rôles, caisses, catégories, produits, services, clients, fournisseurs |
+| `./reinitialiser.sh --effacer produits,clients` | Les opérations, et les fiches citées (`produits`, `services`, `clients`, `fournisseurs`) | Le reste |
+| `./reinitialiser.sh --tout` | Toute la base | Rien : le script demande de recréer le premier administrateur |
+
+Ensuite :
+- tous les utilisateurs se reconnectent ;
+- les factures et autres documents repartent du numéro 1 ;
+- l'administrateur saisit les soldes de départ de la trésorerie, le stock de départ et les dettes éventuelles des clients et fournisseurs ;
+- le journal d'audit contient une ligne « Réinitialisation des données », avec le nom de la sauvegarde (sauf avec `--tout`).
+
+**Garder la sauvegarde.** Elle contient les seules traces des anciennes données et serait supprimée après 30 jours. La copier hors du dossier des sauvegardes si l'entreprise doit les conserver :
+
+```bash
+docker compose cp sauvegarde:/sauvegardes/micka-AAAA-MM-JJ_HHMMSS.dump ~/
+```
+
+Ce fichier n'est pas chiffré : le ranger en lieu sûr. Pour revenir en arrière, voir « Restaurer une sauvegarde » (section 6).
+
+## 8. Essai sur un poste de développement
 
 Avec Docker Desktop, depuis `deploy/` : créer un `.env` avec `DOMAIN=localhost`, `WEB_ORIGIN=https://localhost`, un `DB_PASSWORD` et un `JWT_SECRET` d'essai, puis suivre l'étape 3. Le navigateur affiche un avertissement de certificat (certificat local de Caddy) : c'est normal.

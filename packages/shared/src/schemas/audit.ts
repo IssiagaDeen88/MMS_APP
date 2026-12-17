@@ -9,6 +9,7 @@ import { idSchema, paginationSchema } from "./common.js";
 /** Libellé français de chaque action enregistrée. */
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "system.install": "Installation du système",
+  "system.reset": "Réinitialisation des données",
   // Connexions
   "auth.login": "Connexion",
   "auth.logout": "Déconnexion",
