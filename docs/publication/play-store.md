@@ -1,4 +1,6 @@
-# Publication de l'application Android sur Google Play
+# Publication de l'application Android sur Google Play (option future)
+
+> **Ce n'est pas la méthode retenue.** Les employés installent l'application par [APK direct](android-apk.md), sans Google Play. Ce document est gardé pour une éventuelle publication plus tard.
 
 Application : **Micka Multi-Services**, paquet `com.mickamultiservice.app`, version 1.0.0.
 Ce document regroupe la fiche du Play Store, les réponses au formulaire « Sécurité des données » et les étapes de publication.
@@ -22,40 +24,27 @@ Ce document regroupe la fiche du Play Store, les réponses au formulaire « Séc
 - `eas.json` :
   - `development` : application de développement (APK) ;
   - `preview` : **APK de recette** à installer directement sur les téléphones des testeurs ;
+  - `production-apk` : **APK de production** distribué directement aux employés ([android-apk.md](android-apk.md)) ;
   - `production` : **fichier AAB** pour le Play Store, numéro de version (versionCode) augmenté automatiquement par EAS ;
   - `submit` : envoi sur la piste de **test interne**, en brouillon.
 - `app.config.ts` :
   - ajoute le fichier Firebase s'il est fourni ;
-  - refuse une compilation de recette ou de production sans adresse HTTPS de l'API.
+  - refuse une compilation de recette ou de production sans adresse HTTPS valable de l'API.
 - Icônes importées une par une : application plus légère (4,2 Mo de code au lieu de 6,7 Mo).
 
 ## 3. Étapes de publication
 
 Commandes à lancer dans `apps/mobile`, Expo arrêté.
 
-1. **Lier le projet au compte Expo de l'entreprise** (une seule fois) :
-   `pnpm dlx eas-cli@latest login`, puis `pnpm dlx eas-cli@latest init`.
-2. **Adresse de l'API** pour chaque environnement EAS :
-   ```
-   pnpm dlx eas-cli@latest env:create --name EXPO_PUBLIC_API_URL --value https://<api-recette>/api/v1 --environment preview --visibility plaintext
-   pnpm dlx eas-cli@latest env:create --name EXPO_PUBLIC_API_URL --value https://<api-production>/api/v1 --environment production --visibility plaintext
-   ```
-3. **Fichier Firebase**, en variable de type fichier, pour les environnements preview et production :
-   `pnpm dlx eas-cli@latest env:create --name GOOGLE_SERVICES_JSON --type file --value ./google-services.json --environment preview --environment production --visibility secret`.
-4. **Suivi des erreurs** (Sentry), facultatif mais conseillé, pour chaque environnement :
-   ```
-   pnpm dlx eas-cli@latest env:create --name EXPO_PUBLIC_SENTRY_DSN --value <dsn-du-projet-mobile> --environment preview --environment production --visibility plaintext
-   pnpm dlx eas-cli@latest env:create --name EXPO_PUBLIC_SENTRY_ENVIRONMENT --value recette --environment preview --visibility plaintext
-   pnpm dlx eas-cli@latest env:create --name EXPO_PUBLIC_SENTRY_ENVIRONMENT --value production --environment production --visibility plaintext
-   ```
-   Sans ces variables, l'application n'envoie rien. L'envoi des « source maps » (pour lire les erreurs avec les vrais noms de fichiers et de lignes) sera réglé avec le compte Sentry de l'entreprise.
-5. **APK de recette** pour les testeurs : `pnpm dlx eas-cli@latest build --profile preview --platform android`.
+1. **Configurer EAS** (compte, adresse de l'API, Firebase, Sentry) : section 2 de [android-apk.md](android-apk.md#2-configurer-eas-une-seule-fois). Rien à refaire si l'APK direct est déjà en service. L'envoi des « source maps » à Sentry (pour lire les erreurs avec les vrais noms de fichiers et de lignes) sera réglé avec le compte Sentry de l'entreprise.
+2. **APK de recette** pour les testeurs : `pnpm dlx eas-cli@latest build --profile preview --platform android`.
    EAS donne un lien et un QR code pour installer l'application.
-6. **Version Play Store** : `pnpm dlx eas-cli@latest build --profile production --platform android`.
-   EAS crée et garde la clé de signature de l'application. Ne jamais la perdre : elle sert à toutes les mises à jour.
-7. **Premier envoi** : le tout premier fichier AAB se dépose à la main dans la Play Console (Test interne > Créer une version).
+3. **Version Play Store** : `pnpm dlx eas-cli@latest build --profile production --platform android`.
+   Elle est signée avec la même clé EAS que l'APK direct.
+4. **Premier envoi** : le tout premier fichier AAB se dépose à la main dans la Play Console (Test interne > Créer une version).
    Les suivants pourront partir avec `eas submit`, une fois la clé du compte de service Google enregistrée sur Expo.
-8. **Test interne** (jusqu'à 100 testeurs), puis **production** après validation par Google (quelques heures à quelques jours).
+5. **Signature** : à l'inscription, Google propose de créer sa propre clé de signature. Choisir plutôt d'**utiliser la clé existante** (celle d'EAS) : sinon les téléphones équipés de l'APK direct ne pourraient pas passer à la version Google Play sans désinstaller l'application.
+6. **Test interne** (jusqu'à 100 testeurs), puis **production** après validation par Google (quelques heures à quelques jours).
 
 ## 4. Fiche du Play Store
 

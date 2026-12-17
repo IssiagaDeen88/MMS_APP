@@ -8,17 +8,20 @@ Plateforme intégrée de gestion commerciale et multiservice, développée par *
 
 - Cahier des charges de référence : [docs/cahier-des-charges/](docs/cahier-des-charges/) (version 1.3)
 - Décisions techniques : [docs/decisions/](docs/decisions/)
+- Guide utilisateur : [docs/guide-utilisateur/](docs/guide-utilisateur/README.md)
+- Mise en ligne : [site et API](docs/publication/serveur.md), [application Android](docs/publication/android-apk.md)
 
 ## Structure du projet
 
 ```
 apps/
-  api/        Backend – Node.js, Express, TypeScript, Prisma, PostgreSQL (à venir)
-  web/        Plateforme Web – React, Vite, TypeScript, Tailwind (à venir)
+  api/        Backend – Node.js, Express, TypeScript, Prisma, PostgreSQL
+  web/        Plateforme Web – React, Vite, TypeScript, Tailwind
   mobile/     Application mobile – React Native, Expo (Android en priorité)
 packages/
-  shared/     Code commun : types, validation, permissions, calculs GNF (à venir)
-docs/         Cahier des charges et décisions techniques
+  shared/     Code commun : types, validation, permissions, calculs GNF
+deploy/       Mise en ligne : Docker Compose, Caddy, sauvegardes
+docs/         Cahier des charges, décisions techniques, guides
 ```
 
 ## Prérequis
@@ -73,6 +76,28 @@ La base Neon du fichier `apps/api/.env` est la **base de développement** (déci
 
 - Comptes : `directeur`, `commercial`, `stock`, `caissier1`, `caissier2`, `technicien` (mot de passe `Micka2026!`).
 - La commande **refuse** de s'exécuter si `NODE_ENV=production` ou si la base contient déjà une vente.
+
+## Mise en ligne
+
+| | Site web | Application Android |
+|---|---|---|
+| Pour les employés | S'ouvre dans un navigateur, rien à installer | APK fourni par l'entreprise, sans Google Play |
+| Hébergement | VPS Linux, avec l'API et la base (Docker Compose, HTTPS par Caddy) | Compilé et signé par EAS, téléchargé par un lien ou un QR code |
+| API utilisée | `https://<domaine>/api/v1` | La même, inscrite dans l'APK |
+| Mise à jour | Sur le serveur, visible au rechargement de la page | Nouvel APK transmis par l'entreprise |
+| Guide | [serveur.md](docs/publication/serveur.md) | [android-apk.md](docs/publication/android-apk.md) |
+
+**Ordre** : mettre d'abord le site et l'API en ligne, puis compiler l'APK avec l'adresse définitive :
+
+```bash
+# Serveur, dans deploy/ (première installation : voir le guide)
+docker compose up -d
+
+# Poste de développement, dans apps/mobile
+pnpm dlx eas-cli@latest build --profile production-apk --platform android
+```
+
+Les deux utilisent les mêmes comptes, créés par l'administrateur. La publication sur Google Play reste possible plus tard : [play-store.md](docs/publication/play-store.md).
 
 ## Règles de travail
 

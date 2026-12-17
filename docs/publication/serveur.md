@@ -1,6 +1,7 @@
 # Mise en ligne du site et de l'API sur un serveur
 
-Ce guide décrit l'installation d'un environnement (**recette** ou **production**) sur un serveur Linux.
+Ce guide décrit l'installation d'un environnement (**recette** ou **production**) sur un serveur Linux. Une fois en ligne, le **site s'ouvre dans un navigateur**, sans rien installer. L'**application Android** se prépare ensuite, car elle a besoin de l'adresse de l'API en ligne : [android-apk.md](android-apk.md).
+
 Chaque environnement a son propre serveur (ou au moins son propre dossier), son nom de domaine, sa base de données et sa clé secrète.
 
 ## Architecture
@@ -24,7 +25,7 @@ Stockage S3 chez un autre fournisseur
 ```
 
 - L'API tourne **en permanence** : elle ferme automatiquement les caisses, envoie les notifications et fait le ménage chaque jour. Pas d'hébergement « serverless » ni d'offre qui met le serveur en veille.
-- Le site et l'API partagent la **même adresse** (`https://<domaine>` et `https://<domaine>/api/v1`).
+- Le site et l'API partagent la **même adresse** (`https://<domaine>` et `https://<domaine>/api/v1`). L'application mobile utilise la même API.
 - La base n'est joignable que par l'API et les sauvegardes : aucun port n'est ouvert vers l'extérieur.
 - Toutes les données, images et justificatifs compris, sont dans la base (volume `db_data`). Choix expliqué dans la décision [0005](../decisions/0005-base-sur-le-serveur.md).
 
@@ -44,7 +45,11 @@ Tous les comptes sont ouverts **au nom de l'entreprise** (adresse e-mail de l'en
 
 - **Serveur** : VPS Linux (Ubuntu 24.04 LTS), 2 processeurs, 4 Go de mémoire, 40 Go de disque, situé en Europe.
 - **Stockage des sauvegardes** : un espace (« bucket ») **privé** compatible S3, chez un **autre fournisseur** que le serveur, avec une clé d'accès limitée à cet espace (lecture, écriture, suppression).
-- **Nom de domaine** : un enregistrement DNS `A` (et `AAAA` si IPv6) vers l'adresse IP du serveur, par exemple `recette.exemple.com` puis `app.exemple.com`.
+- **Nom de domaine** : un enregistrement DNS `A` (et `AAAA` si IPv6) vers l'adresse IP du serveur, par exemple `recette.exemple.com` puis `app.exemple.com`. Choisir tout de suite le domaine **définitif** de production : il est inscrit dans l'application Android.
+
+Le serveur, le domaine et le stockage des sauvegardes entraînent des **frais récurrents**, selon les fournisseurs choisis. Noter leurs dates de renouvellement : un domaine expiré coupe le site et l'application.
+
+Avant la mise en production, compléter le contact (e-mail et téléphone) de la page publique `/confidentialite`, dans `apps/web/src/pages/privacy-page.tsx`.
 
 ## 2. Préparer le serveur (une seule fois)
 
@@ -74,6 +79,8 @@ Points importants dans `deploy/.env` :
 
 ## 3. Première installation
 
+Vérifier d'abord que le domaine pointe vers le serveur : `getent hosts <domaine>` doit afficher son adresse IP. Sinon, attendre : Let's Encrypt limite le nombre d'essais de certificat.
+
 Depuis le dossier `deploy/` :
 
 ```bash
@@ -91,12 +98,20 @@ docker compose up -d
 
 # 5. Vérifier.
 docker compose ps                          # db, api et sauvegarde : healthy
-curl https://recette.exemple.com/api/v1/health
+curl https://<domaine>/api/v1/health       # "status":"ok","database":"ok"
+
+# 6. Première sauvegarde, copie extérieure et essai de restauration.
+docker compose exec sauvegarde sauvegarde maintenant
+docker compose exec sauvegarde sauvegarde verifier
 ```
 
-Le certificat HTTPS est obtenu automatiquement au premier accès (le domaine doit déjà pointer vers le serveur et les ports 80/443 être ouverts).
+Le certificat HTTPS est obtenu automatiquement au premier accès (le domaine doit déjà pointer vers le serveur et les ports 80/443 être ouverts). En cas d'échec, la raison est dans `docker compose logs web`.
+
+Ouvrir enfin `https://<domaine>` dans un navigateur et se connecter avec le premier administrateur. Il crée les comptes des employés (**Utilisateurs & permissions → Utilisateurs**) et leur donne l'adresse du site.
 
 ## 4. Mettre à jour l'application
+
+Comparer d'abord `deploy/.env.example` avec `deploy/.env` : une nouvelle version peut demander un nouveau réglage.
 
 ```bash
 cd ~/micka
@@ -106,10 +121,13 @@ docker compose --profile outils build
 docker compose exec sauvegarde sauvegarde maintenant   # sauvegarde avant toute modification
 docker compose run --rm outils             # nouvelles migrations éventuelles (sans effet s'il n'y en a pas)
 docker compose up -d                       # remplace les conteneurs modifiés
+docker compose ps                          # db, api et sauvegarde : healthy
 docker image prune -f                      # supprime les anciennes images
 ```
 
 Pendant le remplacement de l'API, le service est coupé quelques secondes. L'application mobile garde ses ventes hors ligne et les envoie ensuite.
+
+Le site est à jour dès que la page est rechargée. L'application Android, elle, demande un nouvel APK quand son propre code change : [android-apk.md](android-apk.md#6-distribuer-une-mise-à-jour).
 
 > **Recette d'abord.** Une mise à jour est installée et vérifiée en recette avant la production.
 

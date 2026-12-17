@@ -4,19 +4,37 @@
     "appVersionSource": "remote"
   },
   "build": {
+    "base": {
+      "node": "24.24.0",
+      "pnpm": "12.23.0"
+    },
     "development": {
+      "extends": "base",
       "developmentClient": true,
       "distribution": "internal",
       "environment": "development",
+      "env": { "MICKA_PROFIL": "development" },
       "android": { "buildType": "apk" }
     },
     "preview": {
+      "extends": "base",
       "distribution": "internal",
       "environment": "preview",
+      "env": { "MICKA_PROFIL": "preview" },
+      "android": { "buildType": "apk" }
+    },
+    "production-apk": {
+      "extends": "base",
+      "distribution": "internal",
+      "environment": "production",
+      "env": { "MICKA_PROFIL": "production-apk" },
+      "autoIncrement": true,
       "android": { "buildType": "apk" }
     },
     "production": {
+      "extends": "base",
       "environment": "production",
+      "env": { "MICKA_PROFIL": "production" },
       "autoIncrement": true,
       "android": { "buildType": "app-bundle" }
     }

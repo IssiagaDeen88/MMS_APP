@@ -122,6 +122,21 @@ Si la plateforme Web est ouverte sur un téléphone ou une petite tablette, le m
 
 <!-- Captures du téléphone à ajouter : images/01-mobile-connexion.png, images/01-mobile-accueil.png, images/01-mobile-verrouillage.png -->
 
+### Installer l'application sur le téléphone
+
+L'application s'installe avec le lien ou le QR code fourni par l'entreprise. Elle n'est pas sur le Play Store.
+
+1. Ouvrez le lien sur votre téléphone Android, ou scannez le QR code avec l'appareil photo.
+2. Touchez **Install** (ou **Installer**), puis ouvrez le fichier téléchargé.
+3. Si Android demande l'autorisation, touchez **Paramètres**, activez **Autoriser cette source**, puis revenez en arrière. Cela ne se fait qu'une fois.
+4. Touchez **Installer**, puis **Ouvrir**.
+
+**Pour une mise à jour**, l'entreprise vous envoie un nouveau lien : installez la nouvelle version **par-dessus** l'ancienne.
+
+> Ne désinstallez jamais l'application pour la mettre à jour : les opérations en attente d'envoi seraient perdues. N'installez que le fichier envoyé par votre entreprise.
+
+Sur un iPhone, utilisez la plateforme Web dans le navigateur.
+
 ### Se connecter
 
 Ouvrez l'application **Micka**, puis saisissez le **même identifiant et le même mot de passe** que sur la plateforme Web et touchez **Se connecter**. Les règles sont identiques : changement du mot de passe provisoire à la première connexion, blocage de 15 minutes après 5 erreurs.

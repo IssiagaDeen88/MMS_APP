@@ -39,7 +39,8 @@
     "start:telephone": "node scripts/start-telephone.mjs",
     "android": "expo start --android",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "eas-build-post-install": "pnpm --filter @micka/shared build"
   },
   "private": true,
   "description": "Application mobile – vente, consultation et terrain (Android en priorité)"
