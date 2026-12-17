@@ -111,7 +111,7 @@ jobs:
           JWT_SECRET=cle-de-test-ci-uniquement-sans-valeur-0123456789
           SAUVEGARDE_S3_ENDPOINT=http://s3:8080
           SAUVEGARDE_S3_BUCKET=micka
-          SAUVEGARDE_S3_CLE_ACCES=ci
+          SAUVEGARDE_S3_CLE_ACCES=micka-ci
           SAUVEGARDE_S3_CLE_SECRETE=secret-ci
           SAUVEGARDE_MOT_DE_PASSE=mot-de-passe-ci
           EOF
@@ -120,7 +120,7 @@ jobs:
             # Stockage S3 simulé : le dossier /data/micka est le « bucket ».
             s3:
               image: rclone/rclone:1
-              command: serve s3 --auth-key ci,secret-ci --addr :8080 /data
+              command: serve s3 --auth-key micka-ci,secret-ci --addr :8080 /data
               tmpfs: [/data/micka]
             sauvegarde:
               depends_on: { s3: { condition: service_started } }
