@@ -138,7 +138,8 @@ jobs:
 
       - name: Vérifier l'API, le site et la navigation
         run: |
-          curl -fsSk https://localhost/api/v1/health | tee /dev/stderr | grep -q '"database":"ok"'
+          # Caddy vient de démarrer et prépare son certificat : nouvel essai pendant 30 secondes au maximum.
+          curl -fsSk --retry 30 --retry-delay 1 --retry-max-time 30 --retry-all-errors https://localhost/api/v1/health | tee /dev/stderr | grep -q '"database":"ok"'
           curl -fsSk https://localhost/ | grep -q 'id="root"'
           # Une adresse du site inconnue du serveur renvoie la page de l'application.
           curl -fsSk https://localhost/une/page/du/site | grep -q 'id="root"'
