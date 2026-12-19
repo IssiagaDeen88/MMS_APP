@@ -21,3 +21,12 @@ minimumReleaseAgeExclude:
   - expo@58.1.1
   - "@expo/metro-runtime@58.0.18"
   - expo-router@58.0.34
+# Versions corrigées de dépendances indirectes (alertes de « pnpm audit »), en attendant que les
+# paquets qui les utilisent les adoptent. À retirer quand « pnpm audit --prod » reste vide sans elles.
+overrides:
+  "exceljs>unzipper": ^0.12.5
+  "exceljs>uuid": ^11.1.1
+  "archiver-utils>glob": ^14.0.7
+  "@sentry/bundler-plugins>glob": ^14.0.7
+  "@expo/fingerprint>minimatch": ^11.0.10
+  "css-select>css-what": ^8.1.0
